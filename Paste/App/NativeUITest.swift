@@ -144,7 +144,7 @@ enum NativeUITest {
         controller.hide(animated: false)
         failures += try await NativeSettingsTest.run()
         failures += try await checkPanelInteractions(output: output)
-        let report: [String: Any] = ["passed": failures.isEmpty, "failures": failures, "fixtureOnly": true, "checks": 42, "screens": NSScreen.screens.count, "accessibilityGranted": state.accessibilityGranted]
+        let report: [String: Any] = ["passed": failures.isEmpty, "failures": failures, "fixtureOnly": true, "checks": 49, "screens": NSScreen.screens.count, "accessibilityGranted": state.accessibilityGranted]
         let data = try JSONSerialization.data(withJSONObject: report, options: [.prettyPrinted, .sortedKeys])
         try data.write(to: output.appendingPathComponent("verification.json"))
         print(String(data: data, encoding: .utf8)!)
@@ -216,6 +216,42 @@ enum NativeUITest {
         expect(controller.panel.isVisible && board.changeCount == oldVersion && state.message != nil, "failed copy retains panel and previous clipboard")
         controller.focusSearch()
         expect((controller.panel.firstResponder as? NSTextView)?.isFieldEditor == true && !controller.handleKey(copy) && controller.panel.isVisible, "command C in search keeps native text copying")
+        func deletionEvent(command: Bool = true, repeatKey: Bool = false) -> NSEvent {
+            NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: command ? .command : [], timestamp: 0, windowNumber: controller.panel.windowNumber, context: nil, characters: "\u{7f}", charactersIgnoringModifiers: "\u{7f}", isARepeat: repeatKey, keyCode: 51)!
+        }
+        let beforeEditing = state.entries.count
+        expect(!controller.handleKey(deletionEvent()) && state.entries.count == beforeEditing, "command delete in search preserves history")
+        controller.panel.makeFirstResponder(controller.panel.contentView)
+        expect(!controller.handleKey(deletionEvent(command: false)), "bare delete does not remove a card")
+        state.query = ""
+        for value in ["删除测试 A", "删除测试 B", "删除测试 C"] {
+            state.receive(ClipboardCapture(content: .text(value), source: CaptureSource(name: "测试", bundleID: nil)))
+        }
+        await state.waitForPendingOperations()
+        state.beginBrowsing()
+        let order = state.filteredEntries.map(\.id)
+        state.selectedID = order[1]
+        let repeatedHandled = controller.handleKey(deletionEvent(repeatKey: true))
+        await state.waitForPendingOperations()
+        expect(repeatedHandled && state.entries.count == order.count, "held command delete does not remove multiple records")
+        let deletionHandled = controller.handleKey(deletionEvent())
+        await state.waitForPendingOperations()
+        expect(deletionHandled && !state.entries.contains(where: { $0.id == order[1] }) && state.selectedID == order[2] && controller.panel.isVisible, "command delete removes selection and selects next card")
+        let remaining = state.filteredEntries.map(\.id)
+        state.selectedID = remaining.last
+        _ = controller.handleKey(deletionEvent())
+        await state.waitForPendingOperations()
+        expect(state.selectedID == remaining[remaining.count - 2], "deleting last card selects previous card")
+        for _ in 0..<state.entries.count {
+            guard state.selectedEntry != nil else { break }
+            _ = controller.handleKey(deletionEvent())
+            await state.waitForPendingOperations()
+        }
+        expect(state.entries.isEmpty && controller.handleKey(deletionEvent()) && state.selectedID == nil && controller.panel.isVisible, "deleting final card preserves open empty panel")
+        let reopened = AppState(directory: directory, observesClipboard: false, defaults: defaults, allowsSystemChanges: false, copyPasteboard: board)
+        reopened.start(); await reopened.waitForPendingOperations()
+        expect(reopened.entries.isEmpty, "shortcut deletions persist after restart")
+        await reopened.stopAndFlush()
         await state.stopAndFlush()
         return failures
     }

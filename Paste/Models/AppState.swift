@@ -17,6 +17,8 @@ final class AppState: ObservableObject {
     @Published private(set) var entries: [ClipboardEntry] = []
     @Published private(set) var isReady = false
     @Published var message: String?
+    private var removingIDs = Set<UUID>()
+    private var removalSelection: (id: UUID, neighbors: [UUID])?
     @Published var selectedID: UUID?
     @Published var visibleOrder: [UUID]?
     @Published private(set) var filteredEntries: [ClipboardEntry] = []
@@ -117,6 +119,13 @@ final class AppState: ObservableObject {
 
     private func setSearchResults(_ result: [ClipboardEntry]) {
         filteredEntries = result
+        if let removal = removalSelection, !entries.contains(where: { $0.id == removal.id }) {
+            if selectedID == removal.id {
+                let available = Set(result.map(\.id))
+                selectedID = removal.neighbors.first(where: { available.contains($0) }) ?? result.first?.id
+            }
+            removalSelection = nil
+        }
         if !result.contains(where: { $0.id == selectedID }) { selectedID = result.first?.id }
     }
 
@@ -215,7 +224,14 @@ final class AppState: ObservableObject {
         submit { [repository] in try await repository.toggleFavorite(entry.id) }
     }
     func remove(_ entry: ClipboardEntry) {
-        submit { [repository] in try await repository.remove(entry.id) }
+        guard removingIDs.insert(entry.id).inserted else { return }
+        if selectedID == entry.id, let index = filteredEntries.firstIndex(where: { $0.id == entry.id }) {
+            removalSelection = (entry.id, Array(filteredEntries.dropFirst(index + 1).map(\.id)) + filteredEntries.prefix(index).reversed().map(\.id))
+        }
+        submit({ [repository] in try await repository.remove(entry.id) }, onFailure: { [weak self] _ in
+            self?.removingIDs.remove(entry.id)
+            if self?.removalSelection?.id == entry.id { self?.removalSelection = nil }
+        }, onSuccess: { [weak self] in self?.removingIDs.remove(entry.id) })
     }
     func clear(includeFavorites: Bool) {
         submit({ [repository] in try await repository.clear(includeFavorites: includeFavorites) }, onSuccess: { [weak self] in

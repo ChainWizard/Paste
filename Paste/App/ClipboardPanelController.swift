@@ -201,6 +201,13 @@ final class ClipboardPanelController: NSObject, NSWindowDelegate {
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
         let editing = editor?.isFieldEditor == true
         if flags.contains(.command) {
+            if !editing, [51, 117].contains(event.keyCode),
+               flags.intersection([.command, .shift, .control, .option]) == .command {
+                if !event.isARepeat, !state.isSearching, !state.isCopying, let entry = state.selectedEntry {
+                    state.remove(entry)
+                }
+                return true
+            }
             if event.charactersIgnoringModifiers == "f" { focusSearch(); return true }
             if !editing, event.charactersIgnoringModifiers == "c", !state.isSearching,
                flags.intersection([.command, .shift, .control, .option]) == .command,

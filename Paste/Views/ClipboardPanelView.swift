@@ -76,7 +76,7 @@ struct ClipboardPanelView: View {
                         Button { state.message = nil } label: { Image(systemName: "xmark.circle") }.accessibilityLabel("关闭提示")
                     }
                     Spacer(minLength: 0)
-                    if !compact && state.message == nil { Text(state.accessibilityGranted ? "粘贴到 \(state.pasteTarget?.name ?? "原应用")  ·  ⌘C 复制并收起" : "← → 选择  ·  ⌘C 复制并收起  ·  空格预览").foregroundStyle(.tertiary) }
+                    if !compact && state.message == nil { Text(state.accessibilityGranted ? "粘贴到 \(state.pasteTarget?.name ?? "原应用")  ·  ⌘C 复制并收起  ·  ⌘⌫ 删除" : "← → 选择  ·  ⌘C 复制并收起  ·  ⌘⌫ 删除  ·  空格预览").foregroundStyle(.tertiary) }
                     Label(state.isPaused ? "已暂停" : (state.isReady ? "仅本机" : "正在准备"), systemImage: state.isPaused ? "pause.circle" : "internaldrive")
                         .foregroundStyle(.secondary).fixedSize()
                 }.buttonStyle(.borderless).font(.system(size: 11)).padding(.horizontal, 20).padding(.vertical, 12)
