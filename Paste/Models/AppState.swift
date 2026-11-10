@@ -3,6 +3,11 @@ import Combine
 import ApplicationServices
 import UniformTypeIdentifiers
 
+enum PanelPlacement: String, CaseIterable {
+    case bottom, top
+    var title: String { self == .bottom ? "底部" : "顶部" }
+}
+
 @MainActor
 final class AppState: ObservableObject {
     @Published var isPaused = false { didSet { defaults.set(isPaused, forKey: "capturePaused"); monitor?.setPaused(isPaused) } }
@@ -34,6 +39,10 @@ final class AppState: ObservableObject {
     private lazy var pasteCoordinator = PasteCoordinator(environment: SystemPasteEnvironment(onWrite: { [weak self] in
         self?.monitor?.discardCurrentChange()
     }))
+    @Published var panelPlacement: PanelPlacement {
+        didSet { defaults.set(panelPlacement.rawValue, forKey: "panelPlacement") }
+    }
+    private let copyPasteboard: NSPasteboard
     @Published var appearance: String {
         didSet {
             defaults.set(appearance, forKey: "appearance")
@@ -58,7 +67,8 @@ final class AppState: ObservableObject {
     let loginItem: LoginItemController
     private let allowsSystemChanges: Bool
 
-    init(directory: URL? = nil, observesClipboard: Bool = true, defaults: UserDefaults = .standard, allowsSystemChanges: Bool = true) {
+    init(directory: URL? = nil, observesClipboard: Bool = true, defaults: UserDefaults = .standard, allowsSystemChanges: Bool = true, copyPasteboard: NSPasteboard = .general) {
+        self.copyPasteboard = copyPasteboard
         self.allowsSystemChanges = allowsSystemChanges
         loginItem = LoginItemController(readOnly: !allowsSystemChanges)
         self.defaults = defaults
@@ -71,6 +81,7 @@ final class AppState: ObservableObject {
         if let data = defaults.data(forKey: "globalShortcut"),
            let saved = try? JSONDecoder().decode(KeyboardShortcut.self, from: data), saved.isValid { shortcut = saved }
         else { shortcut = .standard }
+        panelPlacement = PanelPlacement(rawValue: defaults.string(forKey: "panelPlacement") ?? "") ?? .bottom
         appearance = defaults.string(forKey: "appearance") ?? "system"
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         repository = HistoryRepository(directory: directory ?? support.appendingPathComponent("Paste", isDirectory: true))
@@ -277,7 +288,7 @@ final class AppState: ObservableObject {
         }
     }
 
-    func copy(_ entry: ClipboardEntry) {
+    func copy(_ entry: ClipboardEntry, onSuccess: (() -> Void)? = nil) {
         guard !isCopying else { return }
         isCopying = true
         Task { [weak self] in
@@ -285,9 +296,10 @@ final class AppState: ObservableObject {
             defer { self.isCopying = false }
             do {
                 let payload = try await ClipboardPayload.prepare(entry, imageURL: self.repository.imageURL(for: entry.id))
-                try payload.write(to: .general)
+                try payload.write(to: self.copyPasteboard)
                 self.monitor?.discardCurrentChange()
                 self.message = "已复制，可回到原应用按 ⌘V 粘贴。"
+                onSuccess?()
             } catch { self.message = error.localizedDescription }
         }
     }

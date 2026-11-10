@@ -20,10 +20,23 @@ final class PanelContainerView: NSView {
     override var acceptsFirstResponder: Bool { true }
 }
 
+enum PanelGeometry {
+    static func frame(in area: NSRect, placement: PanelPlacement) -> NSRect {
+        let height = min(350, max(0, area.height))
+        return NSRect(x: area.minX, y: placement == .bottom ? area.minY : area.maxY - height,
+                      width: max(0, area.width), height: height)
+    }
+    static func hiddenOffset(height: CGFloat, placement: PanelPlacement) -> CGFloat {
+        placement == .bottom ? -height : height
+    }
+}
+
 @MainActor
 final class ClipboardPanelController: NSObject, NSWindowDelegate {
     let panel: ClipboardPanel
     private var animationGeneration = 0
+    private var isHiding = false
+    private weak var slidingView: NSView?
     private var screenObserver: NSObjectProtocol?
     private var activationObserver: NSObjectProtocol?
     private var lastExternalTarget: PasteTarget?
@@ -47,9 +60,13 @@ final class ClipboardPanelController: NSObject, NSWindowDelegate {
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         panel.animationBehavior = .none
         let container = PanelContainerView(frame: .zero)
+        container.wantsLayer = true
+        container.layer?.masksToBounds = true
         let hosting = NSHostingView(rootView: ClipboardPanelView(state: state, openSettings: openSettings,
             close: { [weak self] in self?.hide() }, searchReady: { [weak self] in self?.searchField = $0 }))
         hosting.sizingOptions = []
+        hosting.wantsLayer = true
+        slidingView = hosting
         hosting.autoresizingMask = [.width, .height]
         container.addSubview(hosting)
         panel.contentView = container
@@ -65,6 +82,10 @@ final class ClipboardPanelController: NSObject, NSWindowDelegate {
                     self.showPreview()
                 }
             } else { self.dismissPreview() }
+        }.store(in: &subscriptions)
+        state.$panelPlacement.dropFirst().sink { [weak self] placement in
+            guard let self, self.panel.isVisible else { return }
+            self.positionPanel(placement: placement)
         }.store(in: &subscriptions)
         panel.onEscape = { [weak self] in self?.hide() }
         state.onHideForPaste = { [weak self] in self?.hide(animated: false, cancelPaste: false) }
@@ -83,15 +104,18 @@ final class ClipboardPanelController: NSObject, NSWindowDelegate {
             }
     }
 
-    private func destinationFrame() -> NSRect {
-        let screen = NSScreen.screens.first(where: { $0.frame.contains(NSEvent.mouseLocation) }) ?? NSScreen.main ?? NSScreen.screens[0]
-        let area = screen.visibleFrame
-        let width = min(1280, max(320, area.width - 48))
-        let height = min(350, area.height - 24)
-        return NSRect(x: area.midX - width / 2, y: area.minY + 12, width: width, height: height)
+    private func destinationFrame(placement: PanelPlacement? = nil) -> NSRect {
+        guard let screen = NSScreen.screens.first(where: { $0.frame.contains(NSEvent.mouseLocation) }) ?? NSScreen.main ?? NSScreen.screens.first else { return .zero }
+        return PanelGeometry.frame(in: screen.visibleFrame, placement: placement ?? state.panelPlacement)
     }
 
-    private func positionPanel() { panel.setFrame(destinationFrame(), display: true) }
+    private func positionPanel(placement: PanelPlacement? = nil) {
+        if isHiding { hide(animated: false); return }
+        animationGeneration += 1
+        slidingView?.layer?.removeAnimation(forKey: "panelSlide")
+        isHiding = false
+        panel.setFrame(destinationFrame(placement: placement), display: true)
+    }
 
     private func rememberExternalApplication() {
         if let app = NSWorkspace.shared.frontmostApplication, app.processIdentifier != ProcessInfo.processInfo.processIdentifier {
@@ -100,52 +124,75 @@ final class ClipboardPanelController: NSObject, NSWindowDelegate {
     }
 
     func toggle() {
-        if panel.isVisible { hide() } else { show() }
+        if panel.isVisible && !isHiding { hide() } else { show() }
     }
 
     func show(animated: Bool = true, captureTarget: Bool = true) {
         state.cancelPendingPaste()
         state.refreshAccessibility()
-        if !panel.isVisible, captureTarget { rememberExternalApplication(); state.pasteTarget = lastExternalTarget }
+        let alreadyVisible = panel.isVisible && !isHiding
+        let interruptedOffset = isHiding ? currentSlideOffset : nil
+        if !alreadyVisible, captureTarget { rememberExternalApplication(); state.pasteTarget = lastExternalTarget }
         animationGeneration += 1
-        let frame = destinationFrame()
-        let alreadyVisible = panel.isVisible
+        isHiding = false
+        slidingView?.layer?.removeAnimation(forKey: "panelSlide")
         if !alreadyVisible { state.beginBrowsing() }
-        panel.setFrame(frame, display: true)
+        panel.setFrame(destinationFrame(), display: true)
         panel.alphaValue = 1
         panel.makeKeyAndOrderFront(nil)
         if !alreadyVisible { panel.makeFirstResponder(panel.contentView) }
         guard animated, !alreadyVisible, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
-        panel.setFrame(frame.offsetBy(dx: 0, dy: -20), display: true)
-        panel.alphaValue = 0
-        NSAnimationContext.runAnimationGroup { context in
-            context.duration = 0.26
-            context.timingFunction = CAMediaTimingFunction(controlPoints: 0.22, 1, 0.36, 1)
-            panel.animator().setFrame(frame, display: true)
-            panel.animator().alphaValue = 1
+        slide(from: interruptedOffset ?? hiddenSlideOffset, to: 0, duration: 0.30, hiding: false)
+    }
+
+    private var hiddenSlideOffset: CGFloat {
+        PanelGeometry.hiddenOffset(height: panel.frame.height, placement: state.panelPlacement)
+    }
+    private var currentSlideOffset: CGFloat {
+        (slidingView?.layer?.presentation()?.value(forKeyPath: "transform.translation.y") as? NSNumber)?.doubleValue ?? 0
+    }
+
+    // Slide content inside a fixed, clipped window so animation never crosses into
+    // an adjacent display. Only the content moves; the available screen bounds stay fixed.
+    private func slide(from start: CGFloat, to end: CGFloat, duration: Double, hiding: Bool) {
+        guard let layer = slidingView?.layer else {
+            if hiding { panel.orderOut(nil); isHiding = false }
+            return
         }
+        let generation = animationGeneration
+        let movement = CABasicAnimation(keyPath: "transform.translation.y")
+        movement.fromValue = start
+        movement.toValue = end
+        movement.duration = duration
+        movement.timingFunction = CAMediaTimingFunction(controlPoints: 0.22, 1, 0.36, 1)
+        movement.fillMode = .forwards
+        movement.isRemovedOnCompletion = false
+        CATransaction.begin()
+        CATransaction.setCompletionBlock { [weak self] in
+            Task { @MainActor in
+                guard let self, generation == self.animationGeneration else { return }
+                if hiding { self.panel.orderOut(nil); self.isHiding = false }
+                self.slidingView?.layer?.removeAnimation(forKey: "panelSlide")
+            }
+        }
+        layer.add(movement, forKey: "panelSlide")
+        CATransaction.commit()
     }
 
     func hide(animated: Bool = true, cancelPaste: Bool = true) {
         if cancelPaste { state.cancelPendingPaste() }
         previewWindow?.orderOut(nil)
         state.endBrowsing()
+        let start = currentSlideOffset
         animationGeneration += 1
-        let generation = animationGeneration
-        guard animated, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
+        slidingView?.layer?.removeAnimation(forKey: "panelSlide")
+        guard animated, panel.isVisible, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
+            isHiding = false
             panel.orderOut(nil)
             return
         }
-        NSAnimationContext.runAnimationGroup { context in
-            context.duration = 0.15
-            panel.animator().alphaValue = 0
-        } completionHandler: { [weak self] in
-            Task { @MainActor in
-                guard let self, generation == self.animationGeneration else { return }
-                self.panel.orderOut(nil)
-                self.panel.alphaValue = 1
-            }
-        }
+        isHiding = true
+        slide(from: start, to: hiddenSlideOffset, duration: 0.20, hiding: true)
     }
     func handleKey(_ event: NSEvent) -> Bool {
         guard state.clearRequest == nil else { return false }
@@ -155,7 +202,16 @@ final class ClipboardPanelController: NSObject, NSWindowDelegate {
         let editing = editor?.isFieldEditor == true
         if flags.contains(.command) {
             if event.charactersIgnoringModifiers == "f" { focusSearch(); return true }
-            if !editing, event.charactersIgnoringModifiers == "c", let entry = state.selectedEntry { state.copy(entry); return true }
+            if !editing, event.charactersIgnoringModifiers == "c", !state.isSearching,
+               flags.intersection([.command, .shift, .control, .option]) == .command,
+               let entry = state.selectedEntry {
+                let generation = animationGeneration
+                state.copy(entry, onSuccess: { [weak self] in
+                    guard let self, self.panel.isVisible, generation == self.animationGeneration else { return }
+                    self.hide()
+                })
+                return true
+            }
             return false
         }
         if flags.contains(.control) || flags.contains(.option) { return false }

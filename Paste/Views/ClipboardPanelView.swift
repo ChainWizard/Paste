@@ -76,14 +76,14 @@ struct ClipboardPanelView: View {
                         Button { state.message = nil } label: { Image(systemName: "xmark.circle") }.accessibilityLabel("关闭提示")
                     }
                     Spacer(minLength: 0)
-                    if !compact && state.message == nil { Text(state.accessibilityGranted ? "粘贴到 \(state.pasteTarget?.name ?? "原应用")  ·  空格预览" : "← → 选择  ·  空格预览  ·  ⌘F 搜索").foregroundStyle(.tertiary) }
+                    if !compact && state.message == nil { Text(state.accessibilityGranted ? "粘贴到 \(state.pasteTarget?.name ?? "原应用")  ·  ⌘C 复制并收起" : "← → 选择  ·  ⌘C 复制并收起  ·  空格预览").foregroundStyle(.tertiary) }
                     Label(state.isPaused ? "已暂停" : (state.isReady ? "仅本机" : "正在准备"), systemImage: state.isPaused ? "pause.circle" : "internaldrive")
                         .foregroundStyle(.secondary).fixedSize()
                 }.buttonStyle(.borderless).font(.system(size: 11)).padding(.horizontal, 20).padding(.vertical, 12)
             }
             .background(Color(nsColor: .windowBackgroundColor))
-            .clipShape(RoundedRectangle(cornerRadius: 20))
-            .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(.primary.opacity(0.1)))
+            .clipShape(panelShape)
+            .overlay(panelShape.strokeBorder(.primary.opacity(0.1)))
         }
         .alert(state.clearRequest?.title ?? "清空历史？",
                isPresented: Binding(get: { state.clearRequest != nil }, set: { if !$0 { state.clearRequest = nil } }),
@@ -91,6 +91,13 @@ struct ClipboardPanelView: View {
             Button("取消", role: .cancel) {}
             Button("清空", role: .destructive) { state.clear(includeFavorites: request.includeFavorites) }
         } message: { request in Text(request.explanation) }
+    }
+
+    private var panelShape: UnevenRoundedRectangle {
+        UnevenRoundedRectangle(topLeadingRadius: state.panelPlacement == .bottom ? 16 : 0,
+                               bottomLeadingRadius: state.panelPlacement == .top ? 16 : 0,
+                               bottomTrailingRadius: state.panelPlacement == .top ? 16 : 0,
+                               topTrailingRadius: state.panelPlacement == .bottom ? 16 : 0)
     }
 
     private var emptyState: some View {

@@ -28,6 +28,12 @@ struct SettingsView: View {
                         Text("浅色").tag("light")
                         Text("深色").tag("dark")
                     }
+                    Picker("面板位置", selection: $state.panelPlacement) {
+                        ForEach(PanelPlacement.allCases, id: \.self) { placement in
+                            Text(placement.title).tag(placement)
+                        }
+                    }.pickerStyle(.segmented)
+                    Text("面板横向铺满可用屏幕。底部向上滑入，顶部向下滑入。").font(.footnote).foregroundStyle(.secondary)
                     Text("动态效果跟随系统辅助功能设置。").font(.footnote).foregroundStyle(.secondary)
                 } else if section == "通用" {
                     Text("让 Paste 自然融入你的工作习惯。").foregroundStyle(.secondary)

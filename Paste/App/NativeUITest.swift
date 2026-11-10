@@ -96,7 +96,7 @@ enum NativeUITest {
             if let window = controller.previewWindow { try render(window, to: output.appendingPathComponent("preview-\(kind.rawValue).png")) }
         }
         state.previewID = nil
-        for (section, name) in [("通用", "settings-general"), ("隐私", "settings-privacy"), ("存储", "settings-storage")] {
+        for (section, name) in [("通用", "settings-general"), ("隐私", "settings-privacy"), ("存储", "settings-storage"), ("外观", "settings-appearance")] {
             let settings = NativeTestWindow(contentRect: NSRect(x: 0, y: 0, width: 640, height: 440), styleMask: [.titled], backing: .buffered, defer: false)
             settings.isReleasedWhenClosed = false
             settings.contentView = NSHostingView(rootView: SettingsView(state: state, section: section))
@@ -143,11 +143,81 @@ enum NativeUITest {
         try render(panel, to: output.appendingPathComponent("empty-paused.png"))
         controller.hide(animated: false)
         failures += try await NativeSettingsTest.run()
-        let report: [String: Any] = ["passed": failures.isEmpty, "failures": failures, "fixtureOnly": true, "checks": 30, "screens": NSScreen.screens.count, "accessibilityGranted": state.accessibilityGranted]
+        failures += try await checkPanelInteractions(output: output)
+        let report: [String: Any] = ["passed": failures.isEmpty, "failures": failures, "fixtureOnly": true, "checks": 42, "screens": NSScreen.screens.count, "accessibilityGranted": state.accessibilityGranted]
         let data = try JSONSerialization.data(withJSONObject: report, options: [.prettyPrinted, .sortedKeys])
         try data.write(to: output.appendingPathComponent("verification.json"))
         print(String(data: data, encoding: .utf8)!)
         if !failures.isEmpty { throw NSError(domain: "NativeUITest", code: 1, userInfo: [NSLocalizedDescriptionKey: failures.joined(separator: ", ")]) }
+    }
+
+    private static func checkPanelInteractions(output: URL) async throws -> [String] {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("PastePanelFixture-\(UUID())")
+        let domain = "PastePanelFixture.\(UUID())"
+        let defaults = UserDefaults(suiteName: domain)!
+        let board = NSPasteboard(name: .init(domain))
+        defer {
+            board.releaseGlobally()
+            UserDefaults.standard.removePersistentDomain(forName: domain)
+            try? FileManager.default.removeItem(at: directory)
+        }
+        let state = AppState(directory: directory, observesClipboard: false, defaults: defaults, allowsSystemChanges: false, copyPasteboard: board)
+        let controller = ClipboardPanelController(state: state, openSettings: {})
+        controller.panel.allowsKeyboardFocus = false
+        controller.panel.ignoresMouseEvents = true
+        defer { controller.hide(animated: false) }
+        var failures: [String] = []
+        func expect(_ valid: Bool, _ message: String) { if !valid { failures.append(message) } }
+        expect(state.panelPlacement == .bottom, "panel defaults to bottom")
+        let area = NSRect(x: -1600, y: 200, width: 1600, height: 900)
+        expect(PanelGeometry.frame(in: area, placement: .bottom) == NSRect(x: -1600, y: 200, width: 1600, height: 350), "bottom geometry fills offset display")
+        let compact = NSRect(x: 0, y: -250, width: 300, height: 240)
+        expect(PanelGeometry.frame(in: compact, placement: .top) == compact, "top geometry fits short display")
+        state.start(); await state.waitForPendingOperations()
+        state.receive(ClipboardCapture(content: .text("复制并收起 · 中文\nsecond line"), source: CaptureSource(name: "测试", bundleID: nil)))
+        await state.waitForPendingOperations()
+        controller.show(animated: false)
+        let bottom = controller.panel.frame
+        let screen = controller.panel.screen!.visibleFrame
+        expect(bottom.minX == screen.minX && bottom.width == screen.width && bottom.minY == screen.minY, "bottom panel spans actual available width")
+        try await Task.sleep(for: .milliseconds(100))
+        try render(controller.panel, to: output.appendingPathComponent("panel-full-width-bottom.png"))
+        state.panelPlacement = .top
+        expect(controller.panel.frame.maxY == screen.maxY && controller.panel.frame.width == screen.width, "placement change moves visible panel to top")
+        let restored = AppState(directory: directory, observesClipboard: false, defaults: defaults, allowsSystemChanges: false, copyPasteboard: board)
+        expect(restored.panelPlacement == .top, "panel placement survives restart")
+        try await Task.sleep(for: .milliseconds(100))
+        try render(controller.panel, to: output.appendingPathComponent("panel-full-width-top.png"))
+        for placement in [PanelPlacement.top, .bottom] {
+            controller.hide(animated: false)
+            state.panelPlacement = placement
+            controller.show(animated: true)
+            let animation = controller.panel.contentView?.subviews.first?.layer?.animation(forKey: "panelSlide") as? CABasicAnimation
+            let expected = PanelGeometry.hiddenOffset(height: controller.panel.frame.height, placement: placement)
+            expect(NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? animation == nil : (animation?.fromValue as? NSNumber)?.doubleValue == Double(expected), "\(placement.rawValue) slides inward or respects reduced motion")
+        }
+        controller.hide(animated: true)
+        controller.toggle()
+        try await Task.sleep(for: .milliseconds(450))
+        expect(controller.panel.isVisible && controller.panel.frame.minY == screen.minY && controller.panel.contentView?.subviews.first?.layer?.animation(forKey: "panelSlide") == nil, "reopening cancels stale dismissal animation")
+        let copy = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0, windowNumber: controller.panel.windowNumber, context: nil, characters: "c", charactersIgnoringModifiers: "c", isARepeat: false, keyCode: 8)!
+        let selectedText = state.selectedEntry!.text
+        let handled = controller.handleKey(copy)
+        for _ in 0..<200 { if !state.isCopying { break }; try await Task.sleep(for: .milliseconds(10)) }
+        try await Task.sleep(for: .milliseconds(300))
+        expect(handled && !controller.panel.isVisible && board.string(forType: .string) == selectedText, "command C copies selected content before hiding")
+        state.receive(ClipboardCapture(content: .files([directory.appendingPathComponent("missing.txt").path]), source: CaptureSource(name: "测试", bundleID: nil)))
+        await state.waitForPendingOperations()
+        controller.show(animated: false)
+        state.selectedID = state.entries.first(where: { $0.kind == .files })?.id
+        let oldVersion = board.changeCount
+        _ = controller.handleKey(copy)
+        for _ in 0..<200 { if !state.isCopying { break }; try await Task.sleep(for: .milliseconds(10)) }
+        expect(controller.panel.isVisible && board.changeCount == oldVersion && state.message != nil, "failed copy retains panel and previous clipboard")
+        controller.focusSearch()
+        expect((controller.panel.firstResponder as? NSTextView)?.isFieldEditor == true && !controller.handleKey(copy) && controller.panel.isVisible, "command C in search keeps native text copying")
+        await state.stopAndFlush()
+        return failures
     }
 
     private static func textView(in view: NSView) -> NSTextView? {
