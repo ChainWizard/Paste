@@ -199,7 +199,15 @@ final class ClipboardPanelController: NSObject, NSWindowDelegate {
         let editor = panel.firstResponder as? NSTextView
         if editor?.hasMarkedText() == true { return false }
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
-        let editing = editor?.isFieldEditor == true
+        var editing = editor?.isFieldEditor == true
+        let modifiers = flags.intersection([.command, .shift, .control, .option])
+        let cardCommand = modifiers == .command &&
+            (event.charactersIgnoringModifiers == "c" || [51, 117].contains(event.keyCode))
+        let cardNavigation = modifiers.isEmpty && [123, 124, 125, 126, 36, 76, 53].contains(event.keyCode)
+        if editing, cardCommand || cardNavigation {
+            guard panel.makeFirstResponder(panel.contentView) else { return true }
+            editing = false
+        }
         if flags.contains(.command) {
             if !editing, [51, 117].contains(event.keyCode),
                flags.intersection([.command, .shift, .control, .option]) == .command {
@@ -224,7 +232,7 @@ final class ClipboardPanelController: NSObject, NSWindowDelegate {
         if flags.contains(.control) || flags.contains(.option) { return false }
         switch event.keyCode {
         case 53: hide(); return true
-        case 125 where editing: panel.makeFirstResponder(panel.contentView); return true
+        case 125, 126: return !editing
         case 123 where !editing: state.moveSelection(by: -1); return true
         case 124 where !editing: state.moveSelection(by: 1); return true
         case 49 where !editing: state.previewSelected(); return true

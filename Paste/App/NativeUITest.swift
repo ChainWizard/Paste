@@ -144,7 +144,7 @@ enum NativeUITest {
         controller.hide(animated: false)
         failures += try await NativeSettingsTest.run()
         failures += try await checkPanelInteractions(output: output)
-        let report: [String: Any] = ["passed": failures.isEmpty, "failures": failures, "fixtureOnly": true, "checks": 49, "screens": NSScreen.screens.count, "accessibilityGranted": state.accessibilityGranted]
+        let report: [String: Any] = ["passed": failures.isEmpty, "failures": failures, "fixtureOnly": true, "checks": 55, "screens": NSScreen.screens.count, "accessibilityGranted": state.accessibilityGranted]
         let data = try JSONSerialization.data(withJSONObject: report, options: [.prettyPrinted, .sortedKeys])
         try data.write(to: output.appendingPathComponent("verification.json"))
         print(String(data: data, encoding: .utf8)!)
@@ -215,12 +215,42 @@ enum NativeUITest {
         for _ in 0..<200 { if !state.isCopying { break }; try await Task.sleep(for: .milliseconds(10)) }
         expect(controller.panel.isVisible && board.changeCount == oldVersion && state.message != nil, "failed copy retains panel and previous clipboard")
         controller.focusSearch()
-        expect((controller.panel.firstResponder as? NSTextView)?.isFieldEditor == true && !controller.handleKey(copy) && controller.panel.isVisible, "command C in search keeps native text copying")
+        for (character, code) in [("a", UInt16(0)), ("v", UInt16(9))] {
+            let editingKey = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0, windowNumber: controller.panel.windowNumber, context: nil, characters: character, charactersIgnoringModifiers: character, isARepeat: false, keyCode: code)!
+            expect(!controller.handleKey(editingKey) && (controller.panel.firstResponder as? NSTextView)?.isFieldEditor == true, "command \(character) preserves search editing")
+        }
+        let space = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: controller.panel.windowNumber, context: nil, characters: " ", charactersIgnoringModifiers: " ", isARepeat: false, keyCode: 49)!
+        expect(!controller.handleKey(space) && (controller.panel.firstResponder as? NSTextView)?.isFieldEditor == true, "space remains search input")
+        let selectingText = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .shift, timestamp: 0, windowNumber: controller.panel.windowNumber, context: nil, characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: 125)!
+        expect(!controller.handleKey(selectingText) && (controller.panel.firstResponder as? NSTextView)?.isFieldEditor == true, "shift arrow preserves native search selection")
+        state.query = "测试"
+        try await Task.sleep(for: .milliseconds(200))
+        let searchOrder = state.filteredEntries.map(\.id)
+        state.selectedID = searchOrder.first
+        for (code, expected) in [(UInt16(124), searchOrder.last), (UInt16(123), searchOrder.first)] {
+            controller.focusSearch()
+            let arrow = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: controller.panel.windowNumber, context: nil, characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: code)!
+            expect(controller.handleKey(arrow) && state.selectedID == expected && controller.panel.firstResponder === controller.panel.contentView && state.query == "测试", "arrow \(code) leaves search and selects a card without clearing query")
+        }
+        state.selectedID = state.entries.first(where: { $0.kind == .text })?.id
+        controller.focusSearch()
+        let searchCopyHandled = controller.handleKey(copy)
+        for _ in 0..<200 { if !state.isCopying { break }; try await Task.sleep(for: .milliseconds(10)) }
+        try await Task.sleep(for: .milliseconds(300))
+        expect(searchCopyHandled && !controller.panel.isVisible && board.string(forType: .string) == selectedText && state.query == "测试", "command C leaves search and copies selected card then hides")
+        controller.show(animated: false)
+        try await Task.sleep(for: .milliseconds(200))
+
         func deletionEvent(command: Bool = true, repeatKey: Bool = false) -> NSEvent {
             NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: command ? .command : [], timestamp: 0, windowNumber: controller.panel.windowNumber, context: nil, characters: "\u{7f}", charactersIgnoringModifiers: "\u{7f}", isARepeat: repeatKey, keyCode: 51)!
         }
-        let beforeEditing = state.entries.count
-        expect(!controller.handleKey(deletionEvent()) && state.entries.count == beforeEditing, "command delete in search preserves history")
+        state.selectedID = state.entries.first(where: { $0.kind == .files })?.id
+        let deleting = state.selectedID
+        controller.focusSearch()
+        let searchDeleteHandled = controller.handleKey(deletionEvent())
+        await state.waitForPendingOperations()
+        try await Task.sleep(for: .milliseconds(200))
+        expect(searchDeleteHandled && !state.entries.contains(where: { $0.id == deleting }) && controller.panel.firstResponder === controller.panel.contentView && state.query == "测试", "command delete leaves search and removes the selected card")
         controller.panel.makeFirstResponder(controller.panel.contentView)
         expect(!controller.handleKey(deletionEvent(command: false)), "bare delete does not remove a card")
         state.query = ""
