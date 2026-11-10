@@ -1,0 +1,104 @@
+import Foundation
+import CryptoKit
+
+enum ContentKind: String, Codable, CaseIterable, Sendable {
+    case text, link, image, files
+    var title: String {
+        switch self { case .text: "文本"; case .link: "链接"; case .image: "图片"; case .files: "文件" }
+    }
+    var symbol: String {
+        switch self { case .text: "text.alignleft"; case .link: "link"; case .image: "photo"; case .files: "doc.on.doc" }
+    }
+}
+
+struct CaptureSource: Codable, Equatable, Sendable {
+    var name: String
+    var bundleID: String?
+}
+
+enum CapturedContent: Sendable {
+    case text(String), image(Data), files([String])
+}
+
+struct ClipboardCapture: Sendable {
+    var content: CapturedContent
+    var source: CaptureSource
+    var date = Date()
+}
+
+struct ClipboardEntry: Identifiable, Codable, Equatable, Sendable {
+    var id = UUID()
+    var kind: ContentKind
+    var text: String = ""
+    var filePaths: [String] = []
+    var capturedAt: Date
+    var source: CaptureSource
+    var isFavorite = false
+    var fingerprint: String
+    var byteCount: Int
+    var pixelWidth: Int?
+    var pixelHeight: Int?
+
+    var title: String {
+        switch kind {
+        case .text: return String(text.split(whereSeparator: \.isNewline).first?.prefix(160) ?? "文本")
+        case .link: return URL(string: text)?.host ?? text
+        case .image: return "复制的图片"
+        case .files:
+            let name = filePaths.first.map { URL(fileURLWithPath: $0).lastPathComponent } ?? "文件"
+            return filePaths.count > 1 ? "\(name) 等 \(filePaths.count) 个文件" : name
+        }
+    }
+
+    func matches(_ query: String) -> Bool {
+        let value = ([text, source.name, kind.title] + filePaths).joined(separator: "\n")
+        return query.split(whereSeparator: \.isWhitespace).allSatisfy {
+            value.range(of: String($0), options: [.caseInsensitive, .diacriticInsensitive]) != nil
+        }
+    }
+
+    static func digest(kind: ContentKind, data: Data) -> String {
+        var bytes = Data(kind.rawValue.utf8)
+        bytes.append(0)
+        bytes.append(data)
+        return SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
+    }
+
+    static func textKind(_ text: String) -> ContentKind {
+        guard !text.contains(where: \.isWhitespace), let url = URL(string: text),
+              ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
+              let host = url.host, !host.isEmpty else { return .text }
+        return .link
+    }
+}
+
+struct HistoryPolicy: Codable, Equatable, Sendable {
+    var retentionDays = 30
+    var maximumItems = 1000
+    var maximumBytes = 500 * 1024 * 1024
+
+    func validate() throws {
+        guard (0...3650).contains(retentionDays), (1...100_000).contains(maximumItems),
+              (1...500_000_000_000).contains(maximumBytes) else { throw HistoryFailure.invalidPolicy }
+    }
+}
+
+struct HistorySnapshot: Sendable {
+    var entries: [ClipboardEntry]
+    var revision: Int
+}
+
+enum HistoryFailure: Error, LocalizedError {
+    case notLoaded, unsupportedVersion, invalidArchive, invalidPolicy, contentTooLarge, storageFull, invalidImage
+    var errorDescription: String? {
+        switch self {
+        case .notLoaded: return "历史尚未成功读取，已停止写入以保护现有数据。"
+        case .unsupportedVersion: return "历史版本不受支持，现有数据已保留。"
+        case .invalidArchive: return "历史文件内容异常，现有数据已保留。"
+        case .invalidPolicy: return "存储设置超出允许范围。"
+        case .contentTooLarge: return "内容过大，已跳过。文本最多 1 MB，图片最多 20 MB、4000 万像素。"
+        case .storageFull: return "容量或条目上限不足，请清理历史或收藏，或提高上限。"
+        case .invalidImage: return "无法读取这张图片，已跳过。"
+        }
+    }
+}

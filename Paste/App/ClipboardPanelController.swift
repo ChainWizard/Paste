@@ -14,8 +14,10 @@ final class ClipboardPanelController: NSObject, NSWindowDelegate {
     let panel: ClipboardPanel
     private var animationGeneration = 0
     private var screenObserver: NSObjectProtocol?
+    private let state: AppState
 
     init(state: AppState, openSettings: @escaping () -> Void) {
+        self.state = state
         panel = ClipboardPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         super.init()
         panel.delegate = self
@@ -50,6 +52,7 @@ final class ClipboardPanelController: NSObject, NSWindowDelegate {
         animationGeneration += 1
         let frame = destinationFrame()
         let alreadyVisible = panel.isVisible
+        if !alreadyVisible { state.beginBrowsing() }
         panel.setFrame(frame, display: true)
         panel.alphaValue = 1
         panel.makeKeyAndOrderFront(nil)
@@ -65,6 +68,7 @@ final class ClipboardPanelController: NSObject, NSWindowDelegate {
     }
 
     func hide(animated: Bool = true) {
+        state.endBrowsing()
         animationGeneration += 1
         let generation = animationGeneration
         guard animated, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {

@@ -4,12 +4,21 @@ import SwiftUI
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    let state = AppState()
+    let state: AppState
+    private let testDirectory: URL?
     private var statusItem: NSStatusItem?
     private var panelController: ClipboardPanelController!
     private var settingsWindow: NSWindow?
     private var pauseMenuItem: NSMenuItem?
     private var subscriptions = Set<AnyCancellable>()
+
+    override init() {
+        let isPipelineTest = CommandLine.arguments.contains("--pipeline-smoke-test")
+        let directory = isPipelineTest ? FileManager.default.temporaryDirectory.appendingPathComponent("PastePipeline-\(UUID())") : nil
+        testDirectory = directory
+        state = AppState(directory: directory, observesClipboard: !isPipelineTest)
+        super.init()
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         installMainMenu()
@@ -23,8 +32,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.statusItem?.button?.toolTip = paused ? "Paste · 已暂停" : "Paste"
         }.store(in: &subscriptions)
         if CommandLine.arguments.contains("--show-panel") { panelController.show() }
-        if CommandLine.arguments.contains("--smoke-test") {
-            DispatchQueue.main.async { [weak self] in self?.runWindowSmokeTest() }
+        if testDirectory != nil {
+            state.start()
+            Task { @MainActor [self] in
+                await state.waitForPendingOperations()
+                guard state.isReady else { print("pipeline load failed"); exit(1) }
+                let source = CaptureSource(name: "自动化测试", bundleID: "test.paste")
+                for text in ["退出时保存", "https://example.com", "第三条待保存内容"] {
+                    state.receive(ClipboardCapture(content: .text(text), source: source))
+                }
+                // Quit while writes are queued to exercise flushing in the real app lifecycle.
+                NSApp.terminate(nil)
+            }
+        } else if CommandLine.arguments.contains("--smoke-test") {
+            Task { @MainActor [weak self] in
+                await Task.yield()
+                self?.runWindowSmokeTest()
+            }
+        } else {
+            state.start()
         }
     }
 
@@ -121,4 +147,44 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        guard let directory = testDirectory else { return }
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let data = try? Data(contentsOf: directory.appendingPathComponent("history.json"))
+        let json = data.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+        let entries = json?["entries"] as? [[String: Any]] ?? []
+        let passed = entries.count == 3
+        print("{\"pipelinePassed\":\(passed),\"savedBeforeExit\":\(entries.count)}")
+        fflush(stdout)
+        if !passed { exit(1) }
+    }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        state.stopCapture()
+        let transactions = state.pendingTransactions
+        guard !transactions.isEmpty else { return .terminateNow }
+        Task.detached { [weak self] in
+            var failure: String?
+            for transaction in transactions {
+                do { _ = try await transaction.value }
+                catch { failure = error.localizedDescription }
+            }
+            let errorMessage = failure
+            // terminateLater enters AppKit's modal loop. A main-actor Task cannot reliably
+            // resume there; deliver the reply in the modal run-loop mode explicitly.
+            RunLoop.main.perform(inModes: [.default, .modalPanel, .eventTracking]) {
+                MainActor.assumeIsolated {
+                    if let errorMessage {
+                        self?.state.didCancelTermination()
+                        self?.state.message = "保存失败，已取消退出并暂停记录：\(errorMessage)"
+                        self?.panelController.show()
+                        sender.reply(toApplicationShouldTerminate: false)
+                    } else { sender.reply(toApplicationShouldTerminate: true) }
+                }
+            }
+            CFRunLoopWakeUp(CFRunLoopGetMain())
+        }
+        return .terminateLater
+    }
 }

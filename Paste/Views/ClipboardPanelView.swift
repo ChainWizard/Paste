@@ -25,7 +25,10 @@ struct ClipboardPanelView: View {
                 Button(action: close) { Image(systemName: "xmark") }.help("关闭面板").accessibilityLabel("关闭面板")
             }.buttonStyle(.borderless).padding(.horizontal, 20).padding(.top, 18).padding(.bottom, 12)
             HStack {
-                Text(state.favoritesOnly ? "已收藏 · 0 项" : "最近复制 · 0 项").font(.system(size: 11)).foregroundStyle(.secondary)
+                Text("\(state.favoritesOnly ? "已收藏" : "最近复制") · \(state.filteredEntries.count) 项").font(.system(size: 11)).foregroundStyle(.secondary)
+                if state.unseenCount > 0 {
+                    Button("显示 \(state.unseenCount) 条新记录") { state.beginBrowsing() }.font(.system(size: 11)).buttonStyle(.borderless)
+                }
                 Spacer()
                 ForEach(["全部", "文本", "链接", "图片", "文件"], id: \.self) { filter in
                     Button { state.contentFilter = filter } label: {
@@ -34,6 +37,7 @@ struct ClipboardPanelView: View {
                     }.buttonStyle(.plain).accessibilityAddTraits(state.contentFilter == filter ? .isSelected : [])
                 }
             }.padding(.horizontal, 20)
+            if state.filteredEntries.isEmpty {
             Spacer()
             VStack(spacing: 9) {
                 Image(systemName: state.favoritesOnly ? "star" : "clipboard").font(.system(size: 28, weight: .light)).foregroundStyle(.tertiary)
@@ -43,19 +47,38 @@ struct ClipboardPanelView: View {
                     .font(.system(size: 12)).foregroundStyle(.secondary)
             }.accessibilityElement(children: .combine)
             Spacer()
+            } else {
+                ScrollView(.horizontal) {
+                    LazyHStack(spacing: 12) {
+                        ForEach(state.filteredEntries) { entry in ClipboardCardView(entry: entry, state: state) }
+                    }.padding(.horizontal, 20).padding(.vertical, 10)
+                }.scrollIndicators(.automatic)
+            }
             Divider()
             HStack(spacing: 14) {
-                Text("← →  选择").foregroundStyle(.tertiary)
-                Text("空格  预览").foregroundStyle(.tertiary)
-                Text("↵  粘贴").foregroundStyle(.tertiary)
+                Button("复制所选内容") {
+                    if let entry = state.filteredEntries.first(where: { $0.id == state.selectedID }) { state.copy(entry) }
+                }.buttonStyle(.borderless).disabled(!state.filteredEntries.contains(where: { $0.id == state.selectedID }))
+                if let message = state.message {
+                    Text(message).lineLimit(1).help(message).foregroundStyle(.secondary)
+                    Button { state.message = nil } label: { Image(systemName: "xmark.circle") }.buttonStyle(.borderless).accessibilityLabel("关闭提示")
+                }
                 Spacer()
                 Label("仅本机", systemImage: "internaldrive").foregroundStyle(.secondary)
                 if state.isPaused { Label("已暂停", systemImage: "pause.circle").foregroundStyle(.secondary) }
+                else { Text(state.isReady ? "正在记录" : "正在准备").foregroundStyle(.secondary) }
             }.font(.system(size: 11)).padding(.horizontal, 20).padding(.vertical, 12)
         }
         .background(Color(nsColor: .windowBackgroundColor))
         .clipShape(RoundedRectangle(cornerRadius: 20))
         .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(.primary.opacity(0.1)))
         .frame(minWidth: 680, minHeight: 320)
+        .onChange(of: state.query) { _, _ in reconcileSelection() }
+        .onChange(of: state.contentFilter) { _, _ in reconcileSelection() }
+        .onChange(of: state.favoritesOnly) { _, _ in reconcileSelection() }
+    }
+
+    private func reconcileSelection() {
+        if !state.filteredEntries.contains(where: { $0.id == state.selectedID }) { state.selectedID = state.filteredEntries.first?.id }
     }
 }
