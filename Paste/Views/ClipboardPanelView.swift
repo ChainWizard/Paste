@@ -58,7 +58,7 @@ struct ClipboardPanelView: View {
                             LazyHStack(spacing: 12) {
                                 ForEach(state.filteredEntries) { entry in ClipboardCardView(entry: entry, state: state).id(entry.id) }
                             }.padding(.horizontal, 20).padding(.vertical, 10)
-                        }.scrollIndicators(.automatic)
+                        }.scrollIndicators(.hidden)
                         .onChange(of: state.selectedID) { _, id in
                             guard let id else { return }
                             if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion { proxy.scrollTo(id) }
