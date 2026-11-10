@@ -33,7 +33,7 @@ enum HotKeyFailure: Error, LocalizedError {
         switch self {
         case .invalid: "请使用包含 ⌘ 或 ⌃ 的组合键。"
         case .systemConflict: "这个组合键已被系统快捷键使用，请换一个。"
-        case .occupied: "这个组合键已被其他快捷键占用，原快捷键仍然有效。"
+        case .occupied: "这个组合键已被其他快捷键占用，请在设置中更换；也可从菜单栏打开 Paste。"
         case .registration(let code): "快捷键注册失败（\(code)），可以继续从菜单栏打开 Paste。"
         }
     }
