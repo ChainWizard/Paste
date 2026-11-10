@@ -9,7 +9,7 @@ struct SettingsView: View {
         HStack(spacing: 0) {
             VStack(spacing: 5) {
                 ForEach(sections, id: \.0) { title, icon in
-                    Button { section = title } label: {
+                    Button { section = title; state.settingsMessage = nil } label: {
                         Label(title, systemImage: icon).frame(maxWidth: .infinity, alignment: .leading)
                             .padding(10).background(section == title ? Color.primary.opacity(0.08) : .clear, in: RoundedRectangle(cornerRadius: 7))
                     }.buttonStyle(.plain)
@@ -17,6 +17,7 @@ struct SettingsView: View {
                 Spacer()
             }.padding(12).frame(width: 138).background(.quaternary.opacity(0.25))
             Divider()
+            VStack(spacing: 0) {
             ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 Text(section).font(.title3.weight(.semibold))
@@ -42,10 +43,11 @@ struct SettingsView: View {
                     }
                     if let error = state.shortcutError { Text(error).font(.footnote).foregroundStyle(.orange) }
                     Text("点击组合键后录制，Esc 取消。其他应用的菜单快捷键可能仍有冲突。").font(.footnote).foregroundStyle(.secondary)
+                    Divider()
+                    LoginItemSettingsView(controller: state.loginItem)
                     LabeledContent("版本", value: "0.1.0")
                 } else if section == "存储" {
-                    Label("历史仅保存在本机", systemImage: "internaldrive")
-                    Text("收藏内容不随普通历史过期。").foregroundStyle(.secondary)
+                    StorageSettingsView(state: state)
                 } else {
                     Label("本机剪贴板历史", systemImage: "lock.shield")
                     Text("Paste 不使用账号或跨设备同步。").foregroundStyle(.secondary)
@@ -58,13 +60,45 @@ struct SettingsView: View {
                         Button("刷新状态") { state.refreshAccessibility() }
                     }
                     Text("在系统设置 → 隐私与安全性 → 辅助功能中允许 Paste，返回后刷新状态。").font(.footnote).foregroundStyle(.secondary)
+                    Divider()
+                    HStack {
+                        Text("忽略这些应用").font(.headline)
+                        Spacer()
+                        Button("添加应用…") { state.chooseExcludedApplications() }
+                    }
+                    if state.excludedApplications.isEmpty {
+                        Text("尚未添加。可以选择不希望记录的应用。").font(.footnote).foregroundStyle(.secondary)
+                    }
+                    ForEach(state.excludedApplications) { app in
+                        HStack {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(app.name).font(.system(size: 12, weight: .medium))
+                                Text(app.bundleID).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1).help(app.bundleID)
+                            }
+                            Spacer()
+                            Button { state.removeExcludedApplication(app) } label: { Image(systemName: "minus.circle") }
+                                .buttonStyle(.borderless).accessibilityLabel("移除 \(app.name)")
+                        }.padding(.vertical, 4)
+                    }
+                    Text("仅影响新增记录，已有历史不变。默认忽略 1Password、Bitwarden 和“密码”；跳过可识别的敏感与临时剪贴板内容，但无法识别所有敏感信息。")
+                        .font(.footnote).foregroundStyle(.secondary)
                 }
                 Spacer()
             }.padding(28).frame(maxWidth: .infinity, alignment: .leading)
             }
+            if let message = state.settingsMessage {
+                Divider()
+                HStack(alignment: .top) {
+                    Text(message).font(.footnote).foregroundStyle(.secondary).lineLimit(3).help(message).textSelection(.enabled)
+                    Spacer(minLength: 8)
+                    Button { state.settingsMessage = nil } label: { Image(systemName: "xmark.circle") }
+                        .buttonStyle(.borderless).accessibilityLabel("关闭设置提示")
+                }.padding(14)
+            }
+            }
         }.frame(width: 640, height: 440)
         .background(Color(nsColor: .windowBackgroundColor))
-        .onAppear { state.refreshAccessibility() }
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in state.refreshAccessibility() }
+        .onAppear { state.refreshAccessibility(); state.loginItem.refresh() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in state.refreshAccessibility(); state.loginItem.refresh() }
     }
 }

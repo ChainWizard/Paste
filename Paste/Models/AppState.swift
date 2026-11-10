@@ -1,10 +1,11 @@
 import AppKit
 import Combine
 import ApplicationServices
+import UniformTypeIdentifiers
 
 @MainActor
 final class AppState: ObservableObject {
-    @Published var isPaused = false { didSet { monitor?.setPaused(isPaused) } }
+    @Published var isPaused = false { didSet { defaults.set(isPaused, forKey: "capturePaused"); monitor?.setPaused(isPaused) } }
     @Published var query = "" { didSet { refreshSearch(debounce: true) } }
     @Published var favoritesOnly = false { didSet { refreshSearch() } }
     @Published var contentFilter = "全部" { didSet { refreshSearch() } }
@@ -47,11 +48,24 @@ final class AppState: ObservableObject {
     private var stopped = false
     private let defaults: UserDefaults
     private let observesClipboard: Bool
-    var policy = HistoryPolicy()
+    @Published private(set) var policy = HistoryPolicy()
+    @Published private(set) var isApplyingPolicy = false
+    @Published var policyChangeRequest: PolicyChangeRequest?
+    @Published var settingsMessage: String?
+    @Published private(set) var excludedApplications: [ExcludedApplication]
+    let loginItem: LoginItemController
+    private let allowsSystemChanges: Bool
 
-    init(directory: URL? = nil, observesClipboard: Bool = true, defaults: UserDefaults = .standard) {
+    init(directory: URL? = nil, observesClipboard: Bool = true, defaults: UserDefaults = .standard, allowsSystemChanges: Bool = true) {
+        self.allowsSystemChanges = allowsSystemChanges
+        loginItem = LoginItemController(readOnly: !allowsSystemChanges)
         self.defaults = defaults
         self.observesClipboard = observesClipboard
+        isPaused = defaults.bool(forKey: "capturePaused")
+        if let data = defaults.data(forKey: "excludedApplications"),
+           let saved = try? JSONDecoder().decode([ExcludedApplication].self, from: data) {
+            excludedApplications = ExcludedApplication.normalized(saved)
+        } else { excludedApplications = [] }
         if let data = defaults.data(forKey: "globalShortcut"),
            let saved = try? JSONDecoder().decode(KeyboardShortcut.self, from: data), saved.isValid { shortcut = saved }
         else { shortcut = .standard }
@@ -102,12 +116,12 @@ final class AppState: ObservableObject {
 
     func start() {
         stopped = false
-        submit({ [repository, policy] in try await repository.load(policy: policy) }) { [self] in
+        submit({ [repository, policy] in try await repository.load(policy: policy) }, onSuccess: { [self] in
             if visibleOrder != nil { beginBrowsing() }
             guard !stopped else { return }
             isReady = true
             installMonitoring()
-        }
+        })
     }
 
     private func installMonitoring() {
@@ -115,6 +129,7 @@ final class AppState: ObservableObject {
         monitor?.stop()
         cleanupTimer?.invalidate()
         let monitor = ClipboardMonitor(onCapture: { [weak self] in self?.receive($0) }, onError: { [weak self] in self?.message = $0 })
+        monitor.excludedBundleIDs = Set(excludedApplications.map(\.bundleID))
         monitor.setPaused(isPaused)
         monitor.start()
         self.monitor = monitor
@@ -134,11 +149,11 @@ final class AppState: ObservableObject {
 
     func receive(_ capture: ClipboardCapture) {
         guard !stopped else { return }
-        let policy = policy
-        submit { [repository] in try await repository.insert(capture, policy: policy) }
+        submit { [repository] in try await repository.insert(capture) }
     }
 
     private func submit(_ action: @escaping @Sendable () async throws -> HistorySnapshot,
+                        onFailure: (@MainActor (Error) -> Void)? = nil,
                         onSuccess: (@MainActor () -> Void)? = nil) {
         let id = UUID()
         let previous = lastTransaction
@@ -154,7 +169,7 @@ final class AppState: ObservableObject {
                 let snapshot = try await transaction.value
                 self?.apply(snapshot)
                 onSuccess?()
-            } catch { self?.message = error.localizedDescription }
+            } catch { self?.message = error.localizedDescription; onFailure?(error) }
             self?.writes[id] = nil
             self?.observers[id] = nil
         }
@@ -163,6 +178,7 @@ final class AppState: ObservableObject {
     private func apply(_ snapshot: HistorySnapshot) {
         guard snapshot.revision > revision else { return }
         entries = snapshot.entries
+        policy = snapshot.policy
         revision = snapshot.revision
         if let previewID, !entries.contains(where: { $0.id == previewID }) { self.previewID = nil }
         refreshSearch()
@@ -182,19 +198,80 @@ final class AppState: ObservableObject {
     }
 
     func toggleFavorite(_ entry: ClipboardEntry) {
-        let policy = policy
-        submit { [repository] in try await repository.toggleFavorite(entry.id, policy: policy) }
+        submit { [repository] in try await repository.toggleFavorite(entry.id) }
     }
     func remove(_ entry: ClipboardEntry) {
         submit { [repository] in try await repository.remove(entry.id) }
     }
     func clear(includeFavorites: Bool) {
-        submit { [repository] in try await repository.clear(includeFavorites: includeFavorites) }
+        submit({ [repository] in try await repository.clear(includeFavorites: includeFavorites) }, onSuccess: { [weak self] in
+            self?.settingsMessage = includeFavorites ? "已清空全部历史。原文件未被删除。" : "已清空普通历史，收藏和原文件已保留。"
+        })
     }
     func cleanExpired() {
         guard isReady, !stopped else { return }
-        let policy = policy
-        submit { [repository] in try await repository.enforce(policy) }
+        submit { [repository] in try await repository.enforce() }
+    }
+
+    var contentBytes: Int64 { entries.reduce(0) { $0 + Int64($1.byteCount) } }
+    var favoriteCount: Int { entries.filter(\.isFavorite).count }
+
+    func requestPolicyChange(_ candidate: HistoryPolicy) {
+        guard isReady, !isApplyingPolicy else { return }
+        do {
+            try candidate.validate()
+            try HistoryRetention.validateFavorites(entries, policy: candidate)
+            let count = entries.count - HistoryRetention.retained(entries, policy: candidate, now: .now).count
+            settingsMessage = nil
+            if count > 0 { policyChangeRequest = PolicyChangeRequest(policy: candidate, removalCount: count) }
+            else { applyPolicy(candidate) }
+        } catch { settingsMessage = error.localizedDescription }
+    }
+    func applyPolicy(_ candidate: HistoryPolicy) {
+        guard isReady, !isApplyingPolicy else { return }
+        isApplyingPolicy = true
+        submit({ [repository] in try await repository.updatePolicy(candidate) }, onFailure: { [weak self] error in
+            self?.isApplyingPolicy = false; self?.settingsMessage = "设置未保存：\(error.localizedDescription)"
+        }, onSuccess: { [weak self] in
+            self?.isApplyingPolicy = false; self?.settingsMessage = "存储设置已保存。"
+        })
+    }
+    func showDataDirectory() {
+        if !NSWorkspace.shared.open(repository.directory) { settingsMessage = "暂时无法打开数据文件夹，可以在访达中使用上方路径查看。" }
+    }
+
+    func addExcludedApplications(_ applications: [ExcludedApplication]) {
+        persistExcludedApplications(ExcludedApplication.normalized(excludedApplications + applications))
+    }
+    func removeExcludedApplication(_ application: ExcludedApplication) {
+        persistExcludedApplications(excludedApplications.filter { $0.id != application.id })
+    }
+    private func persistExcludedApplications(_ applications: [ExcludedApplication]) {
+        do {
+            let data = try JSONEncoder().encode(applications)
+            defaults.set(data, forKey: "excludedApplications")
+            excludedApplications = applications
+            monitor?.excludedBundleIDs = Set(applications.map(\.bundleID))
+            settingsMessage = "忽略列表已保存，仅影响之后的复制记录。"
+        } catch { settingsMessage = error.localizedDescription }
+    }
+    func chooseExcludedApplications() {
+        let picker = NSOpenPanel()
+        picker.title = "选择要忽略的应用"
+        picker.allowedContentTypes = [.applicationBundle]
+        picker.canChooseDirectories = false
+        picker.allowsMultipleSelection = true
+        picker.directoryURL = URL(fileURLWithPath: "/Applications")
+        picker.begin { [weak self] response in
+            guard response == .OK else { return }
+            let urls = picker.urls
+            Task { @MainActor in
+                do {
+                    let applications = try await Task.detached { try urls.map { try ExcludedApplication.read(at: $0) } }.value
+                    self?.addExcludedApplications(applications)
+                } catch { self?.settingsMessage = error.localizedDescription }
+            }
+        }
     }
 
     func copy(_ entry: ClipboardEntry) {
@@ -239,6 +316,7 @@ final class AppState: ObservableObject {
     func stopGlobalShortcut() { globalHotKey?.stop(); globalHotKey = nil; shortcutRegistered = false }
     func refreshAccessibility() { accessibilityGranted = AXIsProcessTrusted() }
     func requestAccessibility() {
+        guard allowsSystemChanges else { settingsMessage = "测试模式不会修改系统权限。"; return }
         // Public AX option key; a literal avoids importing its mutable C global into Swift 6.
         let options = ["AXTrustedCheckOptionPrompt": true] as CFDictionary
         accessibilityGranted = AXIsProcessTrustedWithOptions(options)

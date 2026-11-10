@@ -74,6 +74,7 @@ enum NativeUITest {
         NSApp.appearance = NSAppearance(named: .aqua)
         print("Keyboard fixture: firstResponder=\(String(describing: panel.firstResponder.map { type(of: $0) })), filteredCount=\(state.filteredEntries.count), queryEmpty=\(state.query.isEmpty)")
         fflush(stdout)
+        state.selectedID = state.filteredEntries.first?.id
         let before = state.selectedID
         let right = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: panel.windowNumber, context: nil, characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: 124)!
         expect(controller.handleKey(right), "right handled")
@@ -90,7 +91,7 @@ enum NativeUITest {
             if let window = controller.previewWindow { try render(window, to: output.appendingPathComponent("preview-\(kind.rawValue).png")) }
         }
         state.previewID = nil
-        for (section, name) in [("通用", "settings-general"), ("隐私", "settings-privacy")] {
+        for (section, name) in [("通用", "settings-general"), ("隐私", "settings-privacy"), ("存储", "settings-storage")] {
             let settings = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 640, height: 440), styleMask: [.titled], backing: .buffered, defer: false)
             settings.isReleasedWhenClosed = false
             settings.contentView = NSHostingView(rootView: SettingsView(state: state, section: section))
@@ -98,6 +99,13 @@ enum NativeUITest {
             settings.center(); settings.makeKeyAndOrderFront(nil)
             try await Task.sleep(for: .milliseconds(200))
             try render(settings, to: output.appendingPathComponent("\(name).png"))
+            if section != "通用", let scroll = scrollView(in: settings.contentView!) {
+                let document = scroll.documentView!
+                let destination = document.isFlipped ? max(0, document.bounds.height - scroll.contentView.bounds.height) : 0
+                scroll.contentView.scroll(to: NSPoint(x: 0, y: destination)); scroll.reflectScrolledClipView(scroll.contentView)
+                try await Task.sleep(for: .milliseconds(100))
+                try render(settings, to: output.appendingPathComponent("\(name)-bottom.png"))
+            }
             settings.close()
         }
         panel.makeKeyAndOrderFront(nil)
@@ -130,11 +138,18 @@ enum NativeUITest {
         try await Task.sleep(for: .milliseconds(100))
         try render(panel, to: output.appendingPathComponent("empty-paused.png"))
         controller.hide(animated: false)
-        let report: [String: Any] = ["passed": failures.isEmpty, "failures": failures, "fixtureOnly": true, "checks": 23, "screens": NSScreen.screens.count, "accessibilityGranted": state.accessibilityGranted]
+        failures += try await NativeSettingsTest.run()
+        let report: [String: Any] = ["passed": failures.isEmpty, "failures": failures, "fixtureOnly": true, "checks": 29, "screens": NSScreen.screens.count, "accessibilityGranted": state.accessibilityGranted]
         let data = try JSONSerialization.data(withJSONObject: report, options: [.prettyPrinted, .sortedKeys])
         try data.write(to: output.appendingPathComponent("verification.json"))
         print(String(data: data, encoding: .utf8)!)
         if !failures.isEmpty { throw NSError(domain: "NativeUITest", code: 1, userInfo: [NSLocalizedDescriptionKey: failures.joined(separator: ", ")]) }
+    }
+
+    private static func scrollView(in view: NSView) -> NSScrollView? {
+        if let scroll = view as? NSScrollView { return scroll }
+        for child in view.subviews { if let scroll = scrollView(in: child) { return scroll } }
+        return nil
     }
 
     private static func render(_ window: NSWindow, to url: URL) throws {

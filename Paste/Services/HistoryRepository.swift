@@ -5,6 +5,7 @@ actor HistoryRepository {
     private struct Archive: Codable {
         var version = 1
         var entries: [ClipboardEntry]
+        var policy: HistoryPolicy?
     }
     nonisolated let directory: URL
     nonisolated var assetsDirectory: URL { directory.appendingPathComponent("Images", isDirectory: true) }
@@ -12,6 +13,7 @@ actor HistoryRepository {
     private var entries: [ClipboardEntry] = []
     private var revision = 0
     private var loaded = false
+    private var currentPolicy = HistoryPolicy()
     private let fileManager = FileManager.default
 
     init(directory: URL) { self.directory = directory }
@@ -31,20 +33,24 @@ actor HistoryRepository {
                   archive.entries.allSatisfy({ $0.byteCount >= 0 && $0.byteCount <= 100_000_000 }) else {
                 throw HistoryFailure.invalidArchive
             }
-        } else { archive = Archive(entries: []) }
+        } else { archive = Archive(entries: [], policy: nil) }
+        let restoredPolicy = archive.policy ?? policy
+        try restoredPolicy.validate()
         try fileManager.createDirectory(at: assetsDirectory, withIntermediateDirectories: true)
         try fileManager.setAttributes([.posixPermissions: 0o700], ofItemAtPath: directory.path)
         try fileManager.setAttributes([.posixPermissions: 0o700], ofItemAtPath: assetsDirectory.path)
         entries = archive.entries
+        currentPolicy = restoredPolicy
         loaded = true
         do {
-            let snapshot = try commit(prune(entries, policy: policy, now: now))
+            let snapshot = try commit(HistoryRetention.retained(entries, policy: restoredPolicy, now: now))
             cleanOrphanImages()
             return snapshot
         } catch { loaded = false; throw error }
     }
 
-    func insert(_ capture: ClipboardCapture, policy: HistoryPolicy, now: Date = Date()) throws -> HistorySnapshot {
+    func insert(_ capture: ClipboardCapture, policy override: HistoryPolicy? = nil, now: Date = Date()) throws -> HistorySnapshot {
+        let policy = override ?? currentPolicy
         guard loaded else { throw HistoryFailure.notLoaded }
         try policy.validate()
         var entry: ClipboardEntry
@@ -75,10 +81,10 @@ actor HistoryRepository {
             existing.capturedAt = entry.capturedAt
             existing.source = entry.source
             next.append(existing)
-            return try commit(prune(next, policy: policy, now: now))
+            return try commit(HistoryRetention.retained(next, policy: policy, now: now))
         }
         next.append(entry)
-        next = prune(next, policy: policy, now: now)
+        next = HistoryRetention.retained(next, policy: policy, now: now)
         guard next.contains(where: { $0.id == entry.id }) else { throw HistoryFailure.storageFull }
         do {
             if let image {
@@ -92,44 +98,44 @@ actor HistoryRepository {
         }
     }
 
-    func toggleFavorite(_ id: UUID, policy: HistoryPolicy) throws -> HistorySnapshot {
+    func toggleFavorite(_ id: UUID, policy override: HistoryPolicy? = nil) throws -> HistorySnapshot {
+        let policy = override ?? currentPolicy
         try policy.validate()
         var next = entries
         if let index = next.firstIndex(where: { $0.id == id }) { next[index].isFavorite.toggle() }
-        return try commit(prune(next, policy: policy, now: Date()))
+        return try commit(HistoryRetention.retained(next, policy: policy, now: Date()))
     }
 
     func remove(_ id: UUID) throws -> HistorySnapshot { try commit(entries.filter { $0.id != id }) }
     func clear(includeFavorites: Bool) throws -> HistorySnapshot { try commit(includeFavorites ? [] : entries.filter(\.isFavorite)) }
-    func enforce(_ policy: HistoryPolicy, now: Date = Date()) throws -> HistorySnapshot {
+    func enforce(_ override: HistoryPolicy? = nil, now: Date = Date()) throws -> HistorySnapshot {
+        let policy = override ?? currentPolicy
         guard loaded else { throw HistoryFailure.notLoaded }
         try policy.validate()
-        let next = prune(entries, policy: policy, now: now)
-        return next == entries ? HistorySnapshot(entries: entries, revision: revision) : try commit(next)
+        let next = HistoryRetention.retained(entries, policy: policy, now: now)
+        return next == entries ? HistorySnapshot(entries: entries, revision: revision, policy: currentPolicy) : try commit(next)
     }
 
-    private func prune(_ input: [ClipboardEntry], policy: HistoryPolicy, now: Date) -> [ClipboardEntry] {
-        let cutoff = now.addingTimeInterval(-Double(policy.retentionDays) * 86400)
-        var next = input.filter { $0.isFavorite || policy.retentionDays == 0 || $0.capturedAt >= cutoff }
-            .sorted { $0.capturedAt == $1.capturedAt ? $0.id.uuidString < $1.id.uuidString : $0.capturedAt > $1.capturedAt }
-        var bytes = next.reduce(Int64(0)) { $0 + Int64($1.byteCount) }
-        while next.count > policy.maximumItems || bytes > Int64(policy.maximumBytes) {
-            guard let index = next.lastIndex(where: { !$0.isFavorite }) else { break }
-            bytes -= Int64(next.remove(at: index).byteCount)
-        }
-        return next
-    }
-
-    private func commit(_ next: [ClipboardEntry]) throws -> HistorySnapshot {
+    func updatePolicy(_ policy: HistoryPolicy, now: Date = Date()) throws -> HistorySnapshot {
         guard loaded else { throw HistoryFailure.notLoaded }
-        let data = try JSONEncoder().encode(Archive(entries: next))
+        try policy.validate()
+        try HistoryRetention.validateFavorites(entries, policy: policy)
+        let next = HistoryRetention.retained(entries, policy: policy, now: now)
+        return try commit(next, policy: policy)
+    }
+
+    private func commit(_ next: [ClipboardEntry], policy: HistoryPolicy? = nil) throws -> HistorySnapshot {
+        guard loaded else { throw HistoryFailure.notLoaded }
+        let nextPolicy = policy ?? currentPolicy
+        let data = try JSONEncoder().encode(Archive(entries: next, policy: nextPolicy))
         try data.write(to: archiveURL, options: .atomic)
         try? fileManager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: archiveURL.path)
         let surviving = Set(next.map(\.id))
         for entry in entries where entry.kind == .image && !surviving.contains(entry.id) { removeImages(for: entry.id) }
         entries = next
+        currentPolicy = nextPolicy
         revision += 1
-        return HistorySnapshot(entries: entries, revision: revision)
+        return HistorySnapshot(entries: entries, revision: revision, policy: currentPolicy)
     }
 
     private func writeImage(_ data: Data, to url: URL) throws {

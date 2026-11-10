@@ -1,0 +1,88 @@
+import SwiftUI
+
+struct StorageSettingsView: View {
+    @ObservedObject var state: AppState
+    @State private var draft = StorageSettingsDraft(policy: HistoryPolicy())
+    @State private var clearRequest: ClearHistoryRequest?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack {
+                Text("\(state.entries.count) 条记录 · \(state.favoriteCount) 条收藏")
+                Spacer()
+                Text(ByteCountFormatter.string(fromByteCount: state.contentBytes, countStyle: .memory)).foregroundStyle(.secondary)
+            }.font(.system(size: 12))
+            ProgressView(value: min(1, Double(state.contentBytes) / Double(state.policy.maximumBytes)))
+                .accessibilityLabel("内容容量使用情况")
+            Text("内容占用为估算，包含图片和缩略图、文本及文件路径，不包含原文件大小和索引开销。")
+                .font(.footnote).foregroundStyle(.secondary)
+            Divider()
+            setting("保留天数", value: $draft.retentionDays, unit: "天")
+            setting("条目上限", value: $draft.maximumItems, unit: "条")
+            setting("容量上限", value: $draft.maximumMegabytes, unit: "MB")
+            Text("0 天表示不过期。收藏不会自动过期或删除，但占用条目和容量额度。")
+                .font(.footnote).foregroundStyle(.secondary)
+            HStack {
+                Button("恢复默认值") { draft = StorageSettingsDraft(policy: HistoryPolicy()) }
+                Spacer()
+                if state.isApplyingPolicy { ProgressView().controlSize(.small) }
+                Button("保存设置") {
+                    do { state.requestPolicyChange(try draft.validated()) }
+                    catch { state.settingsMessage = error.localizedDescription }
+                }.disabled(!state.isReady || state.isApplyingPolicy || (try? draft.validated()) == state.policy)
+            }
+            Divider()
+            Label("数据仅保存在这台 Mac", systemImage: "internaldrive")
+            Text(state.repository.directory.path).font(.system(size: 11)).foregroundStyle(.secondary).textSelection(.enabled)
+            Button("在访达中打开数据文件夹") { state.showDataDirectory() }
+            Divider()
+            HStack {
+                Button("清空普通历史…", role: .destructive) { clearRequest = ClearHistoryRequest(includeFavorites: false) }
+                    .disabled(!state.isReady || state.entries.allSatisfy(\.isFavorite))
+                Button("清空全部历史…", role: .destructive) { clearRequest = ClearHistoryRequest(includeFavorites: true) }
+                    .disabled(!state.isReady || state.entries.isEmpty)
+            }
+            Text("只清理 Paste 的记录与图片副本，不删除用户原文件。").font(.footnote).foregroundStyle(.secondary)
+        }
+        .onAppear { draft = StorageSettingsDraft(policy: state.policy) }
+        .onChange(of: state.policy) { _, policy in draft = StorageSettingsDraft(policy: policy) }
+        .alert("保存并清理历史？", isPresented: Binding(get: { state.policyChangeRequest != nil }, set: { if !$0 { state.policyChangeRequest = nil } }), presenting: state.policyChangeRequest) { request in
+            Button("取消", role: .cancel) {}
+            Button("保存并清理", role: .destructive) { state.applyPolicy(request.policy) }
+        } message: { request in
+            Text("按新规则预计清理 \(request.removalCount) 条普通记录。收藏和原文件保留，删除不可撤销；之后的新记录也将遵循此规则。")
+        }
+        .alert(clearRequest?.title ?? "清空历史？", isPresented: Binding(get: { clearRequest != nil }, set: { if !$0 { clearRequest = nil } }), presenting: clearRequest) { request in
+            Button("取消", role: .cancel) {}
+            Button("清空", role: .destructive) { state.clear(includeFavorites: request.includeFavorites) }
+        } message: { request in Text(request.explanation) }
+    }
+
+    private func setting(_ title: String, value: Binding<String>, unit: String) -> some View {
+        LabeledContent(title) {
+            HStack(spacing: 8) {
+                TextField(title, text: value).labelsHidden().multilineTextAlignment(.trailing).frame(width: 100).textFieldStyle(.roundedBorder)
+                Text(unit).foregroundStyle(.secondary).frame(width: 26, alignment: .leading)
+            }
+        }
+    }
+}
+
+struct LoginItemSettingsView: View {
+    @ObservedObject var controller: LoginItemController
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Toggle("登录 Mac 时启动", isOn: Binding(get: { controller.status.isRequested }, set: { controller.setEnabled($0) }))
+                .disabled(controller.isChanging)
+            HStack {
+                Text(controller.status.description).font(.footnote).foregroundStyle(.secondary)
+                if controller.isChanging { ProgressView().controlSize(.mini) }
+                Spacer()
+                if controller.status == .requiresApproval || controller.status == .unavailable {
+                    Button("系统设置") { controller.openSettings() }.controlSize(.small)
+                }
+            }
+            if let error = controller.errorMessage { Text(error).font(.footnote).foregroundStyle(.orange) }
+        }.onAppear { controller.refresh() }
+    }
+}

@@ -22,7 +22,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let domain = testing ? "PasteTests.\(UUID())" : nil
         testDefaultsDomain = domain
         let defaults = domain.flatMap(UserDefaults.init(suiteName:)) ?? .standard
-        state = AppState(directory: directory, observesClipboard: !testing, defaults: defaults)
+        state = AppState(directory: directory, observesClipboard: !testing, defaults: defaults, allowsSystemChanges: !testing)
         super.init()
     }
 
@@ -57,6 +57,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 for text in ["退出时保存", "https://example.com", "第三条待保存内容"] {
                     state.receive(ClipboardCapture(content: .text(text), source: source))
                 }
+                state.applyPolicy(HistoryPolicy(retentionDays: 7, maximumItems: 5))
                 // Quit while writes are queued to exercise flushing in the real app lifecycle.
                 NSApp.terminate(nil)
             }
@@ -173,13 +174,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let data = try? Data(contentsOf: directory.appendingPathComponent("history.json"))
         let json = data.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
         let entries = json?["entries"] as? [[String: Any]] ?? []
-        let passed = entries.count == 3
-        print("{\"pipelinePassed\":\(passed),\"savedBeforeExit\":\(entries.count)}")
+        let policy = json?["policy"] as? [String: Any]
+        let policySaved = policy?["retentionDays"] as? Int == 7 && policy?["maximumItems"] as? Int == 5
+        let passed = entries.count == 3 && policySaved
+        print("{\"pipelinePassed\":\(passed),\"savedBeforeExit\":\(entries.count),\"policySaved\":\(policySaved)}")
         fflush(stdout)
         if !passed { exit(1) }
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        if state.loginItem.isChanging {
+            state.settingsMessage = "正在更新登录项，请完成后再退出。"
+            return .terminateCancel
+        }
         state.stopCapture()
         let transactions = state.pendingTransactions
         guard !transactions.isEmpty else { return .terminateNow }

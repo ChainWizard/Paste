@@ -86,16 +86,18 @@ struct HistoryPolicy: Codable, Equatable, Sendable {
 struct HistorySnapshot: Sendable {
     var entries: [ClipboardEntry]
     var revision: Int
+    var policy = HistoryPolicy()
 }
 
 enum HistoryFailure: Error, LocalizedError {
-    case notLoaded, unsupportedVersion, invalidArchive, invalidPolicy, contentTooLarge, storageFull, invalidImage
+    case notLoaded, unsupportedVersion, invalidArchive, invalidPolicy, contentTooLarge, storageFull, invalidImage, favoritesExceedPolicy
     var errorDescription: String? {
         switch self {
         case .notLoaded: return "历史尚未成功读取，已停止写入以保护现有数据。"
         case .unsupportedVersion: return "历史版本不受支持，现有数据已保留。"
         case .invalidArchive: return "历史文件内容异常，现有数据已保留。"
-        case .invalidPolicy: return "存储设置超出允许范围。"
+        case .invalidPolicy: return "请填写整数：保留 0–3650 天（0 为不过期），1–100000 条记录，容量 1–476837 MB。"
+        case .favoritesExceedPolicy: return "新上限小于当前收藏占用，请先减少收藏或提高上限。收藏不会自动删除。"
         case .contentTooLarge: return "内容过大，已跳过。文本最多 1 MB，图片最多 20 MB、4000 万像素。"
         case .storageFull: return "容量或条目上限不足，请清理历史或收藏，或提高上限。"
         case .invalidImage: return "无法读取这张图片，已跳过。"
