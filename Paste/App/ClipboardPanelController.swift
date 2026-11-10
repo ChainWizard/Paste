@@ -15,11 +15,17 @@ final class ClipboardPanel: NSPanel {
     override func cancelOperation(_ sender: Any?) { onEscape?() }
 }
 
+final class PanelContainerView: NSView {
+    override var acceptsFirstResponder: Bool { true }
+}
+
 @MainActor
 final class ClipboardPanelController: NSObject, NSWindowDelegate {
     let panel: ClipboardPanel
     private var animationGeneration = 0
     private var screenObserver: NSObjectProtocol?
+    private var activationObserver: NSObjectProtocol?
+    private var lastExternalTarget: PasteTarget?
     private let state: AppState
     private weak var searchField: NSSearchField?
     private(set) var previewWindow: ClipboardPanel?
@@ -38,14 +44,30 @@ final class ClipboardPanelController: NSObject, NSWindowDelegate {
         panel.hidesOnDeactivate = false
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         panel.animationBehavior = .none
-        panel.contentView = NSHostingView(rootView: ClipboardPanelView(state: state, openSettings: openSettings,
+        let container = PanelContainerView(frame: .zero)
+        let hosting = NSHostingView(rootView: ClipboardPanelView(state: state, openSettings: openSettings,
             close: { [weak self] in self?.hide() }, searchReady: { [weak self] in self?.searchField = $0 }))
+        hosting.sizingOptions = []
+        hosting.autoresizingMask = [.width, .height]
+        container.addSubview(hosting)
+        panel.contentView = container
+        panel.initialFirstResponder = container
         panel.handleKey = { [weak self] in self?.handleKey($0) ?? false }
         state.$previewID.sink { [weak self] id in
             guard let self else { return }
             if id != nil { self.showPreview() } else { self.dismissPreview() }
         }.store(in: &subscriptions)
         panel.onEscape = { [weak self] in self?.hide() }
+        state.onHideForPaste = { [weak self] in self?.hide(animated: false, cancelPaste: false) }
+        state.onPasteFeedback = { [weak self] result in
+            guard let self else { return }
+            if case .copied = result, !self.panel.isVisible { self.show(animated: false, captureTarget: false) }
+        }
+        rememberExternalApplication()
+        activationObserver = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification,
+            object: nil, queue: .main) { [weak self] _ in
+                Task { @MainActor in self?.rememberExternalApplication(); self?.state.refreshAccessibility() }
+            }
         screenObserver = NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification,
             object: nil, queue: .main) { [weak self] _ in
                 Task { @MainActor in if self?.panel.isVisible == true { self?.positionPanel() } }
@@ -62,7 +84,20 @@ final class ClipboardPanelController: NSObject, NSWindowDelegate {
 
     private func positionPanel() { panel.setFrame(destinationFrame(), display: true) }
 
-    func show(animated: Bool = true) {
+    private func rememberExternalApplication() {
+        if let app = NSWorkspace.shared.frontmostApplication, app.processIdentifier != ProcessInfo.processInfo.processIdentifier {
+            lastExternalTarget = PasteTarget(app)
+        }
+    }
+
+    func toggle() {
+        if panel.isVisible { hide() } else { show() }
+    }
+
+    func show(animated: Bool = true, captureTarget: Bool = true) {
+        state.cancelPendingPaste()
+        state.refreshAccessibility()
+        if !panel.isVisible, captureTarget { rememberExternalApplication(); state.pasteTarget = lastExternalTarget }
         animationGeneration += 1
         let frame = destinationFrame()
         let alreadyVisible = panel.isVisible
@@ -70,7 +105,7 @@ final class ClipboardPanelController: NSObject, NSWindowDelegate {
         panel.setFrame(frame, display: true)
         panel.alphaValue = 1
         panel.makeKeyAndOrderFront(nil)
-        if !alreadyVisible { panel.makeFirstResponder(nil) }
+        if !alreadyVisible { panel.makeFirstResponder(panel.contentView) }
         guard animated, !alreadyVisible, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
         panel.setFrame(frame.offsetBy(dx: 0, dy: -20), display: true)
         panel.alphaValue = 0
@@ -82,7 +117,8 @@ final class ClipboardPanelController: NSObject, NSWindowDelegate {
         }
     }
 
-    func hide(animated: Bool = true) {
+    func hide(animated: Bool = true, cancelPaste: Bool = true) {
+        if cancelPaste { state.cancelPendingPaste() }
         previewWindow?.orderOut(nil)
         state.endBrowsing()
         animationGeneration += 1
@@ -116,12 +152,12 @@ final class ClipboardPanelController: NSObject, NSWindowDelegate {
         if flags.contains(.control) || flags.contains(.option) { return false }
         switch event.keyCode {
         case 53: hide(); return true
-        case 125 where editing: panel.makeFirstResponder(nil); return true
+        case 125 where editing: panel.makeFirstResponder(panel.contentView); return true
         case 123 where !editing: state.moveSelection(by: -1); return true
         case 124 where !editing: state.moveSelection(by: 1); return true
         case 49 where !editing: state.previewSelected(); return true
         case 36, 76:
-            if !state.isSearching, let entry = state.selectedEntry { state.copy(entry) }
+            if !state.isSearching, let entry = state.selectedEntry { state.paste(entry) }
             return true
         default:
             if !editing, let value = event.characters, !value.isEmpty,

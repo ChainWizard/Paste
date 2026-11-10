@@ -67,6 +67,7 @@ struct ContentPreviewView: View {
                     }
                     Button("删除记录", role: .destructive) { state.remove(entry) }
                     Button("复制") { state.copy(entry) }.disabled(state.isCopying || !missingFiles.isEmpty)
+                    Button("粘贴") { state.paste(entry) }.disabled(state.isCopying || !missingFiles.isEmpty)
                 }.padding(16)
                 if let message = state.message {
                     Text(message).font(.system(size: 11)).foregroundStyle(.secondary).textSelection(.enabled).padding(.horizontal, 16).padding(.bottom, 12)

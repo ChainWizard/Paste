@@ -6,6 +6,7 @@ import SwiftUI
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let state: AppState
     private let testDirectory: URL?
+    private let testDefaultsDomain: String?
     private var statusItem: NSStatusItem?
     private var panelController: ClipboardPanelController!
     private var settingsWindow: NSWindow?
@@ -17,7 +18,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let isUITest = CommandLine.arguments.contains("--ui-smoke-test")
         let directory = (isPipelineTest || isUITest) ? FileManager.default.temporaryDirectory.appendingPathComponent("PastePipeline-\(UUID())") : nil
         testDirectory = directory
-        state = AppState(directory: directory, observesClipboard: !(isPipelineTest || isUITest))
+        let testing = isPipelineTest || isUITest || CommandLine.arguments.contains("--smoke-test")
+        let domain = testing ? "PasteTests.\(UUID())" : nil
+        testDefaultsDomain = domain
+        let defaults = domain.flatMap(UserDefaults.init(suiteName:)) ?? .standard
+        state = AppState(directory: directory, observesClipboard: !testing, defaults: defaults)
         super.init()
     }
 
@@ -28,6 +33,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.showSettings()
         })
         installStatusItem()
+        let isTesting = CommandLine.arguments.contains(where: { ["--smoke-test", "--pipeline-smoke-test", "--ui-smoke-test"].contains($0) })
+        if !isTesting { state.installGlobalShortcut { [weak self] in self?.panelController.toggle() } }
         state.$isPaused.sink { [weak self] paused in
             self?.pauseMenuItem?.title = paused ? "恢复记录" : "暂停记录"
             self?.statusItem?.button?.toolTip = paused ? "Paste · 已暂停" : "Paste"
@@ -158,6 +165,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 
     func applicationWillTerminate(_ notification: Notification) {
+        state.stopGlobalShortcut()
+        if let testDefaultsDomain { UserDefaults.standard.removePersistentDomain(forName: testDefaultsDomain) }
         guard let directory = testDirectory else { return }
         defer { try? FileManager.default.removeItem(at: directory) }
         guard CommandLine.arguments.contains("--pipeline-smoke-test") else { return }

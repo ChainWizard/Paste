@@ -1,5 +1,6 @@
 import AppKit
 import Combine
+import ApplicationServices
 
 @MainActor
 final class AppState: ObservableObject {
@@ -19,9 +20,20 @@ final class AppState: ObservableObject {
     @Published var clearRequest: ClearHistoryRequest?
     private var searchTask: Task<Void, Never>?
     private var searchGeneration = 0
+    @Published private(set) var shortcut: KeyboardShortcut
+    @Published private(set) var shortcutRegistered = false
+    @Published var shortcutError: String?
+    @Published private(set) var accessibilityGranted = AXIsProcessTrusted()
+    @Published var pasteTarget: PasteTarget?
+    var onHideForPaste: (() -> Void)?
+    var onPasteFeedback: ((PasteOutcome) -> Void)?
+    private var globalHotKey: GlobalHotKey?
+    private lazy var pasteCoordinator = PasteCoordinator(environment: SystemPasteEnvironment(onWrite: { [weak self] in
+        self?.monitor?.discardCurrentChange()
+    }))
     @Published var appearance: String {
         didSet {
-            UserDefaults.standard.set(appearance, forKey: "appearance")
+            defaults.set(appearance, forKey: "appearance")
             applyAppearance()
         }
     }
@@ -33,12 +45,17 @@ final class AppState: ObservableObject {
     private var lastTransaction: Task<HistorySnapshot, Error>?
     private var revision = -1
     private var stopped = false
+    private let defaults: UserDefaults
     private let observesClipboard: Bool
     var policy = HistoryPolicy()
 
-    init(directory: URL? = nil, observesClipboard: Bool = true) {
+    init(directory: URL? = nil, observesClipboard: Bool = true, defaults: UserDefaults = .standard) {
+        self.defaults = defaults
         self.observesClipboard = observesClipboard
-        appearance = UserDefaults.standard.string(forKey: "appearance") ?? "system"
+        if let data = defaults.data(forKey: "globalShortcut"),
+           let saved = try? JSONDecoder().decode(KeyboardShortcut.self, from: data), saved.isValid { shortcut = saved }
+        else { shortcut = .standard }
+        appearance = defaults.string(forKey: "appearance") ?? "system"
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         repository = HistoryRepository(directory: directory ?? support.appendingPathComponent("Paste", isDirectory: true))
     }
@@ -192,6 +209,56 @@ final class AppState: ObservableObject {
                 self.monitor?.discardCurrentChange()
                 self.message = "已复制，可回到原应用按 ⌘V 粘贴。"
             } catch { self.message = error.localizedDescription }
+        }
+    }
+
+    func installGlobalShortcut(action: @escaping () -> Void) {
+        do {
+            globalHotKey = try GlobalHotKey(action: action)
+            try globalHotKey?.replace(with: shortcut)
+            shortcutRegistered = true; shortcutError = nil
+        } catch { shortcutRegistered = false; shortcutError = error.localizedDescription; message = error.localizedDescription }
+    }
+
+    func setShortcut(_ value: KeyboardShortcut) {
+        do {
+            guard let globalHotKey else { throw HotKeyFailure.registration(-1) }
+            try globalHotKey.replace(with: value)
+            shortcut = value; shortcutRegistered = true; shortcutError = nil
+            defaults.set(try JSONEncoder().encode(value), forKey: "globalShortcut")
+        } catch { shortcutError = error.localizedDescription }
+    }
+
+    func setShortcutRecording(_ recording: Bool) {
+        if recording { globalHotKey?.suspend(); shortcutRegistered = false; return }
+        guard let globalHotKey else { return }
+        do { try globalHotKey.replace(with: shortcut); shortcutRegistered = true }
+        catch { shortcutRegistered = false; shortcutError = error.localizedDescription }
+    }
+
+    func stopGlobalShortcut() { globalHotKey?.stop(); globalHotKey = nil; shortcutRegistered = false }
+    func refreshAccessibility() { accessibilityGranted = AXIsProcessTrusted() }
+    func requestAccessibility() {
+        // Public AX option key; a literal avoids importing its mutable C global into Swift 6.
+        let options = ["AXTrustedCheckOptionPrompt": true] as CFDictionary
+        accessibilityGranted = AXIsProcessTrustedWithOptions(options)
+    }
+    func cancelPendingPaste() { pasteCoordinator.cancel() }
+
+    func paste(_ entry: ClipboardEntry) {
+        guard !isCopying, !isSearching else { return }
+        refreshAccessibility()
+        isCopying = true
+        let target = pasteTarget
+        Task { [weak self] in
+            guard let self else { return }
+            defer { self.isCopying = false }
+            do {
+                let result = try await self.pasteCoordinator.paste(entry, imageURL: self.repository.imageURL(for: entry.id), target: target,
+                                                                  closePanel: { [weak self] in self?.onHideForPaste?() })
+                if let message = result.message { self.message = message }
+                self.onPasteFeedback?(result)
+            } catch { self.message = error.localizedDescription; self.onPasteFeedback?(.copied(error.localizedDescription)) }
         }
     }
 

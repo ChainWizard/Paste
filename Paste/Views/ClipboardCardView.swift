@@ -50,6 +50,8 @@ struct ClipboardCardView: View {
         .shadow(color: .black.opacity(hovering ? 0.07 : 0), radius: 5, y: 2)
         .contextMenu {
             Button("预览") { state.previewID = entry.id }
+            Button("粘贴到原应用") { state.paste(entry) }
+            if entry.kind == .text || entry.kind == .link { Button("粘贴为纯文本") { state.paste(entry) } }
             Button("复制") { state.copy(entry) }
             Button(entry.isFavorite ? "取消收藏" : "收藏") { state.toggleFavorite(entry) }
             Divider()

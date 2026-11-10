@@ -1,5 +1,6 @@
 {
-  "checks" : 17,
+  "accessibilityGranted" : true,
+  "checks" : 23,
   "failures" : [
 
   ],

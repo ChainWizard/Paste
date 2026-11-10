@@ -68,15 +68,15 @@ struct ClipboardPanelView: View {
                 }
                 Divider()
                 HStack(spacing: 12) {
-                    Button("复制 ↵") { if let entry = state.selectedEntry { state.copy(entry) } }
-                        .disabled(state.selectedEntry == nil || state.isCopying)
+                    Button(state.accessibilityGranted ? "粘贴 ↵" : "复制 ↵") { if let entry = state.selectedEntry { state.paste(entry) } }
+                        .disabled(state.selectedEntry == nil || state.isCopying || state.isSearching)
                     Button("预览") { state.previewSelected() }.disabled(state.selectedEntry == nil).help("预览 · 空格")
                     if let message = state.message {
                         Text(message).lineLimit(1).help(message).foregroundStyle(.secondary)
                         Button { state.message = nil } label: { Image(systemName: "xmark.circle") }.accessibilityLabel("关闭提示")
                     }
                     Spacer(minLength: 0)
-                    if !compact && state.message == nil { Text("← → 选择  ·  空格预览  ·  ⌘F 搜索").foregroundStyle(.tertiary) }
+                    if !compact && state.message == nil { Text(state.accessibilityGranted ? "粘贴到 \(state.pasteTarget?.name ?? "原应用")  ·  空格预览" : "← → 选择  ·  空格预览  ·  ⌘F 搜索").foregroundStyle(.tertiary) }
                     Label(state.isPaused ? "已暂停" : (state.isReady ? "仅本机" : "正在准备"), systemImage: state.isPaused ? "pause.circle" : "internaldrive")
                         .foregroundStyle(.secondary).fixedSize()
                 }.buttonStyle(.borderless).font(.system(size: 11)).padding(.horizontal, 20).padding(.vertical, 12)
@@ -85,11 +85,12 @@ struct ClipboardPanelView: View {
             .clipShape(RoundedRectangle(cornerRadius: 20))
             .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(.primary.opacity(0.1)))
         }
-        .alert(item: $state.clearRequest) { request in
-            Alert(title: Text(request.title), message: Text(request.explanation),
-                  primaryButton: .destructive(Text("清空")) { state.clear(includeFavorites: request.includeFavorites) },
-                  secondaryButton: .cancel(Text("取消")))
-        }
+        .alert(state.clearRequest?.title ?? "清空历史？",
+               isPresented: Binding(get: { state.clearRequest != nil }, set: { if !$0 { state.clearRequest = nil } }),
+               presenting: state.clearRequest) { request in
+            Button("取消", role: .cancel) {}
+            Button("清空", role: .destructive) { state.clear(includeFavorites: request.includeFavorites) }
+        } message: { request in Text(request.explanation) }
     }
 
     private var emptyState: some View {

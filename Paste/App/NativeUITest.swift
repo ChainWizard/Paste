@@ -1,4 +1,6 @@
 import AppKit
+import SwiftUI
+import Carbon
 
 /// Opt-in fixture verification. Uses an isolated store and never reads the user's pasteboard.
 @MainActor
@@ -31,7 +33,32 @@ enum NativeUITest {
         var failures: [String] = []
         func expect(_ value: Bool, _ name: String) { if !value { failures.append(name) } }
         expect(state.entries.count == 5, "fixture capture")
+        let environment = SystemPasteEnvironment(onWrite: {})
+        let original = PasteTarget(NSRunningApplication.current)
+        print("Native process identity: pid=\(original.pid), ownPID=\(environment.ownPID), frontmost=\(String(describing: environment.frontmostPID))")
+        fflush(stdout)
+        expect(environment.isRunning(original), "own application identity")
+        var changed = original; changed.launchDate = Date(timeIntervalSince1970: 1)
+        expect(!environment.isRunning(changed), "reject reused launch identity")
+        changed = original; changed.bundleID = "test.wrong-identity"
+        expect(!environment.isRunning(changed), "reject wrong bundle identity")
+        let defaultsDomain = "PasteShortcutFixture.\(UUID())"
+        let preferences = UserDefaults(suiteName: defaultsDomain)!
+        defer { UserDefaults.standard.removePersistentDomain(forName: defaultsDomain) }
+        let firstShortcut = KeyboardShortcut(keyCode: 80, modifiers: UInt32(cmdKey | controlKey | optionKey | shiftKey), keyLabel: "F19")
+        let secondShortcut = KeyboardShortcut(keyCode: 90, modifiers: firstShortcut.modifiers, keyLabel: "F20")
+        preferences.set(try JSONEncoder().encode(firstShortcut), forKey: "globalShortcut")
+        let shortcutState = AppState(observesClipboard: false, defaults: preferences)
+        shortcutState.installGlobalShortcut(action: {})
+        expect(shortcutState.shortcutRegistered, "saved shortcut registers")
+        shortcutState.setShortcut(secondShortcut)
+        let restored = AppState(observesClipboard: false, defaults: preferences)
+        expect(shortcutState.shortcutRegistered && restored.shortcut == secondShortcut, "shortcut change persists")
+        shortcutState.setShortcutRecording(true); shortcutState.setShortcutRecording(false)
+        expect(shortcutState.shortcutRegistered, "shortcut recording cancellation resumes registration")
+        shortcutState.stopGlobalShortcut()
         controller.show(animated: false)
+        state.pasteTarget = PasteTarget(pid: -1, name: "示例编辑器")
         let panel = controller.panel
         let originalFrame = panel.frame
         let originalAppearance = NSApp.appearance
@@ -45,6 +72,8 @@ enum NativeUITest {
         }
         panel.setFrame(originalFrame, display: true)
         NSApp.appearance = NSAppearance(named: .aqua)
+        print("Keyboard fixture: firstResponder=\(String(describing: panel.firstResponder.map { type(of: $0) })), filteredCount=\(state.filteredEntries.count), queryEmpty=\(state.query.isEmpty)")
+        fflush(stdout)
         let before = state.selectedID
         let right = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: panel.windowNumber, context: nil, characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: 124)!
         expect(controller.handleKey(right), "right handled")
@@ -61,6 +90,17 @@ enum NativeUITest {
             if let window = controller.previewWindow { try render(window, to: output.appendingPathComponent("preview-\(kind.rawValue).png")) }
         }
         state.previewID = nil
+        for (section, name) in [("通用", "settings-general"), ("隐私", "settings-privacy")] {
+            let settings = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 640, height: 440), styleMask: [.titled], backing: .buffered, defer: false)
+            settings.isReleasedWhenClosed = false
+            settings.contentView = NSHostingView(rootView: SettingsView(state: state, section: section))
+            NSApp.activate(ignoringOtherApps: true)
+            settings.center(); settings.makeKeyAndOrderFront(nil)
+            try await Task.sleep(for: .milliseconds(200))
+            try render(settings, to: output.appendingPathComponent("\(name).png"))
+            settings.close()
+        }
+        panel.makeKeyAndOrderFront(nil)
         state.clearRequest = ClearHistoryRequest(includeFavorites: true)
         try await Task.sleep(for: .milliseconds(200))
         expect(panel.attachedSheet != nil, "clear requires confirmation sheet")
@@ -90,7 +130,7 @@ enum NativeUITest {
         try await Task.sleep(for: .milliseconds(100))
         try render(panel, to: output.appendingPathComponent("empty-paused.png"))
         controller.hide(animated: false)
-        let report: [String: Any] = ["passed": failures.isEmpty, "failures": failures, "fixtureOnly": true, "checks": 17, "screens": NSScreen.screens.count]
+        let report: [String: Any] = ["passed": failures.isEmpty, "failures": failures, "fixtureOnly": true, "checks": 23, "screens": NSScreen.screens.count, "accessibilityGranted": state.accessibilityGranted]
         let data = try JSONSerialization.data(withJSONObject: report, options: [.prettyPrinted, .sortedKeys])
         try data.write(to: output.appendingPathComponent("verification.json"))
         print(String(data: data, encoding: .utf8)!)

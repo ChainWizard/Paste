@@ -7,7 +7,7 @@ let package = Package(
     targets: [
         .target(name: "PasteCore", path: "Paste",
                 exclude: ["App", "Views", "Resources", "Models/AppState.swift"],
-                sources: ["Models/ClipboardEntry.swift", "Services/HistoryRepository.swift", "Services/ImageProcessor.swift", "Services/ClipboardMonitor.swift", "Services/ClipboardWriter.swift", "Services/HistorySearch.swift"]),
+                sources: ["Models/ClipboardEntry.swift", "Services/HistoryRepository.swift", "Services/ImageProcessor.swift", "Services/ClipboardMonitor.swift", "Services/ClipboardWriter.swift", "Services/HistorySearch.swift", "Services/GlobalHotKey.swift", "Services/PasteCoordinator.swift"]),
         .testTarget(name: "PasteCoreTests", dependencies: ["PasteCore"], path: "PasteTests", resources: [.copy("Fixtures")])
     ]
 )
