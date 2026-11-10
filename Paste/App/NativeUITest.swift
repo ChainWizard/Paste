@@ -57,6 +57,8 @@ enum NativeUITest {
         shortcutState.setShortcutRecording(true); shortcutState.setShortcutRecording(false)
         expect(shortcutState.shortcutRegistered, "shortcut recording cancellation resumes registration")
         shortcutState.stopGlobalShortcut()
+        controller.panel.allowsKeyboardFocus = false
+        controller.panel.ignoresMouseEvents = true
         controller.show(animated: false)
         state.pasteTarget = PasteTarget(pid: -1, name: "示例编辑器")
         let panel = controller.panel
@@ -83,6 +85,9 @@ enum NativeUITest {
         state.previewSelected()
         try await Task.sleep(for: .milliseconds(200))
         expect(controller.previewWindow?.isVisible == true, "preview opens")
+        let previewText = controller.previewWindow?.contentView.flatMap { textView(in: $0)?.string }
+        expect(previewText == state.selectedEntry?.text && previewText?.isEmpty == false, "first preview renders selected text")
+        if let window = controller.previewWindow { try render(window, to: output.appendingPathComponent("preview-first-open.png")) }
         state.previewID = nil
         expect(controller.previewWindow?.isVisible == false && state.selectedID == selected, "preview closes preserving selection")
         for kind in ContentKind.allCases {
@@ -92,11 +97,10 @@ enum NativeUITest {
         }
         state.previewID = nil
         for (section, name) in [("通用", "settings-general"), ("隐私", "settings-privacy"), ("存储", "settings-storage")] {
-            let settings = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 640, height: 440), styleMask: [.titled], backing: .buffered, defer: false)
+            let settings = NativeTestWindow(contentRect: NSRect(x: 0, y: 0, width: 640, height: 440), styleMask: [.titled], backing: .buffered, defer: false)
             settings.isReleasedWhenClosed = false
             settings.contentView = NSHostingView(rootView: SettingsView(state: state, section: section))
-            NSApp.activate(ignoringOtherApps: true)
-            settings.center(); settings.makeKeyAndOrderFront(nil)
+            settings.center(); settings.orderFront(nil)
             try await Task.sleep(for: .milliseconds(200))
             try render(settings, to: output.appendingPathComponent("\(name).png"))
             if section != "通用", let scroll = scrollView(in: settings.contentView!) {
@@ -139,11 +143,17 @@ enum NativeUITest {
         try render(panel, to: output.appendingPathComponent("empty-paused.png"))
         controller.hide(animated: false)
         failures += try await NativeSettingsTest.run()
-        let report: [String: Any] = ["passed": failures.isEmpty, "failures": failures, "fixtureOnly": true, "checks": 29, "screens": NSScreen.screens.count, "accessibilityGranted": state.accessibilityGranted]
+        let report: [String: Any] = ["passed": failures.isEmpty, "failures": failures, "fixtureOnly": true, "checks": 30, "screens": NSScreen.screens.count, "accessibilityGranted": state.accessibilityGranted]
         let data = try JSONSerialization.data(withJSONObject: report, options: [.prettyPrinted, .sortedKeys])
         try data.write(to: output.appendingPathComponent("verification.json"))
         print(String(data: data, encoding: .utf8)!)
         if !failures.isEmpty { throw NSError(domain: "NativeUITest", code: 1, userInfo: [NSLocalizedDescriptionKey: failures.joined(separator: ", ")]) }
+    }
+
+    private static func textView(in view: NSView) -> NSTextView? {
+        if let text = view as? NSTextView { return text }
+        for child in view.subviews { if let text = textView(in: child) { return text } }
+        return nil
     }
 
     private static func scrollView(in view: NSView) -> NSScrollView? {
@@ -164,4 +174,11 @@ enum NativeUITest {
         guard let png = bitmap.representation(using: .png, properties: [:]) else { throw CocoaError(.fileWriteUnknown) }
         try png.write(to: url)
     }
+}
+
+
+/// Snapshot fixtures must not become the recipient of the user's concurrent typing.
+final class NativeTestWindow: NSWindow {
+    override var canBecomeKey: Bool { false }
+    override var canBecomeMain: Bool { false }
 }

@@ -4,7 +4,8 @@ import QuartzCore
 import Combine
 
 final class ClipboardPanel: NSPanel {
-    override var canBecomeKey: Bool { true }
+    var allowsKeyboardFocus = true
+    override var canBecomeKey: Bool { allowsKeyboardFocus }
     override var canBecomeMain: Bool { false }
     var handleKey: ((NSEvent) -> Bool)?
     override func sendEvent(_ event: NSEvent) {
@@ -35,6 +36,7 @@ final class ClipboardPanelController: NSObject, NSWindowDelegate {
         self.state = state
         panel = ClipboardPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         super.init()
+        panel.title = "Paste 剪贴板"
         panel.delegate = self
         panel.isReleasedWhenClosed = false
         panel.backgroundColor = .clear
@@ -55,7 +57,14 @@ final class ClipboardPanelController: NSObject, NSWindowDelegate {
         panel.handleKey = { [weak self] in self?.handleKey($0) ?? false }
         state.$previewID.sink { [weak self] id in
             guard let self else { return }
-            if id != nil { self.showPreview() } else { self.dismissPreview() }
+            if let id {
+                // @Published emits in willSet. Construct the hosting view after previewID
+                // is committed, otherwise its first body sees nil and misses that emission.
+                Task { @MainActor [weak self] in
+                    guard let self, self.state.previewID == id else { return }
+                    self.showPreview()
+                }
+            } else { self.dismissPreview() }
         }.store(in: &subscriptions)
         panel.onEscape = { [weak self] in self?.hide() }
         state.onHideForPaste = { [weak self] in self?.hide(animated: false, cancelPaste: false) }
@@ -177,6 +186,8 @@ final class ClipboardPanelController: NSObject, NSWindowDelegate {
     private func showPreview() {
         if previewWindow == nil {
             let window = ClipboardPanel(contentRect: .zero, styleMask: [.titled, .closable, .resizable, .nonactivatingPanel], backing: .buffered, defer: false)
+            window.allowsKeyboardFocus = panel.allowsKeyboardFocus
+            window.ignoresMouseEvents = panel.ignoresMouseEvents
             window.title = "内容预览"
             window.isReleasedWhenClosed = false
             window.hidesOnDeactivate = false

@@ -14,11 +14,10 @@ enum NativeSettingsTest {
         await state.waitForPendingOperations()
         var failures: [String] = []
         func expect(_ valid: Bool, _ message: String) { if !valid { failures.append(message) } }
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 640, height: 440), styleMask: [.titled], backing: .buffered, defer: false)
+        let window = NativeTestWindow(contentRect: NSRect(x: 0, y: 0, width: 640, height: 440), styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(rootView: SettingsView(state: state, section: "存储"))
-        NSApp.activate(ignoringOtherApps: true)
-        window.center(); window.makeKeyAndOrderFront(nil)
+        window.center(); window.orderFront(nil)
         defer { window.close() }
         try await Task.sleep(for: .milliseconds(200))
         let policy = HistoryPolicy(retentionDays: 7, maximumItems: 1)

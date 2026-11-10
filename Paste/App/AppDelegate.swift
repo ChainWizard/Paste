@@ -5,6 +5,7 @@ import SwiftUI
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let state: AppState
+    private let preferences: UserDefaults
     private let testDirectory: URL?
     private let testDefaultsDomain: String?
     private var statusItem: NSStatusItem?
@@ -23,6 +24,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let domain = testing ? "PasteTests.\(UUID())" : nil
         testDefaultsDomain = domain
         let defaults = domain.flatMap(UserDefaults.init(suiteName:)) ?? .standard
+        preferences = defaults
         state = AppState(directory: directory, observesClipboard: !testing, defaults: defaults, allowsSystemChanges: !testing)
         super.init()
     }
@@ -40,7 +42,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.pauseMenuItem?.title = paused ? "恢复记录" : "暂停记录"
             self?.statusItem?.button?.toolTip = paused ? "Paste · 已暂停" : "Paste"
         }.store(in: &subscriptions)
-        if CommandLine.arguments.contains("--show-panel") { panelController.show() }
+        if !isTesting { showInitialPanelIfNeeded(force: CommandLine.arguments.contains("--show-panel")) }
         if let index = CommandLine.arguments.firstIndex(of: "--performance-test"), CommandLine.arguments.count > index + 1, let directory = testDirectory {
             let output = URL(fileURLWithPath: CommandLine.arguments[index + 1], isDirectory: true)
             Task { @MainActor in
@@ -76,6 +78,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         } else {
             state.start()
         }
+    }
+
+    private func showInitialPanelIfNeeded(force: Bool = false) {
+        guard force || !preferences.bool(forKey: "hasPresentedInitialPanel") else { return }
+        panelController.show()
+        preferences.set(true, forKey: "hasPresentedInitialPanel")
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        guard let panelController else { return false }
+        panelController.show()
+        return false
     }
 
     private func installMainMenu() {
@@ -137,6 +151,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Exercises actual AppKit windows in an isolated process without touching the clipboard.
     private func runWindowSmokeTest() {
         var failures: [String] = []
+        showInitialPanelIfNeeded()
+        if !panelController.panel.isVisible || !preferences.bool(forKey: "hasPresentedInitialPanel") {
+            failures.append("first launch did not present panel")
+        }
+        panelController.hide(animated: false)
+        showInitialPanelIfNeeded()
+        if panelController.panel.isVisible { failures.append("subsequent launch unexpectedly presented panel") }
         panelController.show(animated: false)
         let panel = panelController.panel
         if !panel.isVisible { failures.append("panel did not open") }
@@ -162,8 +183,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         panelController.show(animated: false)
         if !panel.isVisible { failures.append("panel reopen failed") }
         panelController.hide(animated: false)
+        _ = applicationShouldHandleReopen(NSApp, hasVisibleWindows: false)
+        _ = applicationShouldHandleReopen(NSApp, hasVisibleWindows: true)
+        if !panel.isVisible || NSApp.windows.filter({ $0 is ClipboardPanel }).count != 1 {
+            failures.append("application reopen did not reuse visible panel")
+        }
+        if panel.title != "Paste 剪贴板" { failures.append("panel lacks accessible window title") }
+        panelController.hide(animated: false)
         let report: [String: Any] = ["passed": failures.isEmpty, "failures": failures,
-                                   "screenCount": NSScreen.screens.count, "checks": 8]
+                                   "screenCount": NSScreen.screens.count, "checks": 12]
         if let data = try? JSONSerialization.data(withJSONObject: report, options: [.sortedKeys]),
            let json = String(data: data, encoding: .utf8) { print(json) }
         fflush(stdout)
