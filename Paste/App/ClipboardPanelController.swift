@@ -1,10 +1,16 @@
 import AppKit
 import SwiftUI
 import QuartzCore
+import Combine
 
 final class ClipboardPanel: NSPanel {
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
+    var handleKey: ((NSEvent) -> Bool)?
+    override func sendEvent(_ event: NSEvent) {
+        if event.type == .keyDown, handleKey?(event) == true { return }
+        super.sendEvent(event)
+    }
     var onEscape: (() -> Void)?
     override func cancelOperation(_ sender: Any?) { onEscape?() }
 }
@@ -15,6 +21,9 @@ final class ClipboardPanelController: NSObject, NSWindowDelegate {
     private var animationGeneration = 0
     private var screenObserver: NSObjectProtocol?
     private let state: AppState
+    private weak var searchField: NSSearchField?
+    private(set) var previewWindow: ClipboardPanel?
+    private var subscriptions = Set<AnyCancellable>()
 
     init(state: AppState, openSettings: @escaping () -> Void) {
         self.state = state
@@ -30,7 +39,12 @@ final class ClipboardPanelController: NSObject, NSWindowDelegate {
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         panel.animationBehavior = .none
         panel.contentView = NSHostingView(rootView: ClipboardPanelView(state: state, openSettings: openSettings,
-            close: { [weak self] in self?.hide() }))
+            close: { [weak self] in self?.hide() }, searchReady: { [weak self] in self?.searchField = $0 }))
+        panel.handleKey = { [weak self] in self?.handleKey($0) ?? false }
+        state.$previewID.sink { [weak self] id in
+            guard let self else { return }
+            if id != nil { self.showPreview() } else { self.dismissPreview() }
+        }.store(in: &subscriptions)
         panel.onEscape = { [weak self] in self?.hide() }
         screenObserver = NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification,
             object: nil, queue: .main) { [weak self] _ in
@@ -56,6 +70,7 @@ final class ClipboardPanelController: NSObject, NSWindowDelegate {
         panel.setFrame(frame, display: true)
         panel.alphaValue = 1
         panel.makeKeyAndOrderFront(nil)
+        if !alreadyVisible { panel.makeFirstResponder(nil) }
         guard animated, !alreadyVisible, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
         panel.setFrame(frame.offsetBy(dx: 0, dy: -20), display: true)
         panel.alphaValue = 0
@@ -68,6 +83,7 @@ final class ClipboardPanelController: NSObject, NSWindowDelegate {
     }
 
     func hide(animated: Bool = true) {
+        previewWindow?.orderOut(nil)
         state.endBrowsing()
         animationGeneration += 1
         let generation = animationGeneration
@@ -86,4 +102,73 @@ final class ClipboardPanelController: NSObject, NSWindowDelegate {
             }
         }
     }
+    func handleKey(_ event: NSEvent) -> Bool {
+        guard state.clearRequest == nil else { return false }
+        let editor = panel.firstResponder as? NSTextView
+        if editor?.hasMarkedText() == true { return false }
+        let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        let editing = editor?.isFieldEditor == true
+        if flags.contains(.command) {
+            if event.charactersIgnoringModifiers == "f" { focusSearch(); return true }
+            if !editing, event.charactersIgnoringModifiers == "c", let entry = state.selectedEntry { state.copy(entry); return true }
+            return false
+        }
+        if flags.contains(.control) || flags.contains(.option) { return false }
+        switch event.keyCode {
+        case 53: hide(); return true
+        case 125 where editing: panel.makeFirstResponder(nil); return true
+        case 123 where !editing: state.moveSelection(by: -1); return true
+        case 124 where !editing: state.moveSelection(by: 1); return true
+        case 49 where !editing: state.previewSelected(); return true
+        case 36, 76:
+            if !state.isSearching, let entry = state.selectedEntry { state.copy(entry) }
+            return true
+        default:
+            if !editing, let value = event.characters, !value.isEmpty,
+               value.unicodeScalars.allSatisfy({ !CharacterSet.controlCharacters.contains($0) }), event.keyCode != 48 {
+                // Let AppKit route the original event through the input method.
+                focusSearch()
+            }
+            return false
+        }
+    }
+
+    func focusSearch() {
+        guard let searchField else { return }
+        panel.makeFirstResponder(searchField)
+    }
+
+    private func showPreview() {
+        if previewWindow == nil {
+            let window = ClipboardPanel(contentRect: .zero, styleMask: [.titled, .closable, .resizable, .nonactivatingPanel], backing: .buffered, defer: false)
+            window.title = "内容预览"
+            window.isReleasedWhenClosed = false
+            window.hidesOnDeactivate = false
+            window.level = .floating
+            window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+            window.minSize = NSSize(width: 420, height: 300)
+            window.delegate = self
+            window.onEscape = { [weak self] in self?.state.previewID = nil }
+            let hosting = NSHostingView(rootView: ContentPreviewView(state: state, close: { [weak self] in self?.state.previewID = nil }))
+            hosting.sizingOptions = []
+            window.contentView = hosting
+            previewWindow = window
+        }
+        let area = panel.screen?.visibleFrame ?? NSScreen.main!.visibleFrame
+        let width = min(760, area.width - 48), height = min(540, area.height - 60)
+        previewWindow?.setFrame(NSRect(x: area.midX - width / 2, y: area.midY - height / 2, width: width, height: height), display: true)
+        previewWindow?.makeKeyAndOrderFront(nil)
+    }
+
+    private func dismissPreview() {
+        let wasVisible = previewWindow?.isVisible == true
+        previewWindow?.orderOut(nil)
+        if wasVisible, panel.isVisible { panel.makeKeyAndOrderFront(nil) }
+    }
+
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        if sender === previewWindow { state.previewID = nil; return false }
+        return true
+    }
+
 }

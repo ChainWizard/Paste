@@ -41,7 +41,7 @@ struct ClipboardEntry: Identifiable, Codable, Equatable, Sendable {
 
     var title: String {
         switch kind {
-        case .text: return String(text.split(whereSeparator: \.isNewline).first?.prefix(160) ?? "文本")
+        case .text: return String(text.prefix(160).split(whereSeparator: \.isNewline).first ?? "文本")
         case .link: return URL(string: text)?.host ?? text
         case .image: return "复制的图片"
         case .files:
@@ -51,9 +51,9 @@ struct ClipboardEntry: Identifiable, Codable, Equatable, Sendable {
     }
 
     func matches(_ query: String) -> Bool {
-        let value = ([text, source.name, kind.title] + filePaths).joined(separator: "\n")
+        let fields = [text, source.name, kind.title] + filePaths
         return query.split(whereSeparator: \.isWhitespace).allSatisfy {
-            value.range(of: String($0), options: [.caseInsensitive, .diacriticInsensitive]) != nil
+            token in fields.contains { $0.range(of: String(token), options: [.caseInsensitive, .diacriticInsensitive]) != nil }
         }
     }
 

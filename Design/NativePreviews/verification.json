@@ -1,0 +1,9 @@
+{
+  "checks" : 17,
+  "failures" : [
+
+  ],
+  "fixtureOnly" : true,
+  "passed" : true,
+  "screens" : 1
+}

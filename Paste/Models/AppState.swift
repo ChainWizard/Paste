@@ -4,14 +4,21 @@ import Combine
 @MainActor
 final class AppState: ObservableObject {
     @Published var isPaused = false { didSet { monitor?.setPaused(isPaused) } }
-    @Published var query = ""
-    @Published var favoritesOnly = false
-    @Published var contentFilter = "全部"
+    @Published var query = "" { didSet { refreshSearch(debounce: true) } }
+    @Published var favoritesOnly = false { didSet { refreshSearch() } }
+    @Published var contentFilter = "全部" { didSet { refreshSearch() } }
     @Published private(set) var entries: [ClipboardEntry] = []
     @Published private(set) var isReady = false
     @Published var message: String?
     @Published var selectedID: UUID?
     @Published var visibleOrder: [UUID]?
+    @Published private(set) var filteredEntries: [ClipboardEntry] = []
+    @Published private(set) var isSearching = false
+    @Published private(set) var isCopying = false
+    @Published var previewID: UUID?
+    @Published var clearRequest: ClearHistoryRequest?
+    private var searchTask: Task<Void, Never>?
+    private var searchGeneration = 0
     @Published var appearance: String {
         didSet {
             UserDefaults.standard.set(appearance, forKey: "appearance")
@@ -36,16 +43,45 @@ final class AppState: ObservableObject {
         repository = HistoryRepository(directory: directory ?? support.appendingPathComponent("Paste", isDirectory: true))
     }
 
-    var filteredEntries: [ClipboardEntry] {
-        let ordered: [ClipboardEntry]
-        if let visibleOrder {
-            let byID = Dictionary(uniqueKeysWithValues: entries.map { ($0.id, $0) })
-            ordered = visibleOrder.compactMap { byID[$0] }
-        } else { ordered = entries }
-        return ordered.filter {
-            (!favoritesOnly || $0.isFavorite) && (contentFilter == "全部" || $0.kind.title == contentFilter) && $0.matches(query)
+    var selectedEntry: ClipboardEntry? { filteredEntries.first { $0.id == selectedID } }
+    var previewEntry: ClipboardEntry? { entries.first { $0.id == previewID } }
+
+    private func refreshSearch(debounce: Bool = false) {
+        searchGeneration += 1
+        let generation = searchGeneration
+        searchTask?.cancel()
+        let entries = entries, order = visibleOrder, query = query
+        let favorites = favoritesOnly, kind = contentFilter
+        if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            setSearchResults(HistorySearch.filter(entries, order: order, query: "", favoritesOnly: favorites, kind: kind))
+            isSearching = false
+            return
+        }
+        isSearching = true
+        searchTask = Task { [weak self] in
+            if debounce { try? await Task.sleep(for: .milliseconds(100)) }
+            guard !Task.isCancelled else { return }
+            let result = await Task.detached(priority: .userInitiated) {
+                HistorySearch.filter(entries, order: order, query: query, favoritesOnly: favorites, kind: kind)
+            }.value
+            guard !Task.isCancelled, let self, generation == self.searchGeneration else { return }
+            self.setSearchResults(result)
+            self.isSearching = false
         }
     }
+
+    private func setSearchResults(_ result: [ClipboardEntry]) {
+        filteredEntries = result
+        if !result.contains(where: { $0.id == selectedID }) { selectedID = result.first?.id }
+    }
+
+    func moveSelection(by offset: Int) {
+        guard !filteredEntries.isEmpty else { return }
+        let index = filteredEntries.firstIndex { $0.id == selectedID } ?? 0
+        selectedID = filteredEntries[max(0, min(filteredEntries.count - 1, index + offset))].id
+    }
+
+    func previewSelected() { previewID = selectedEntry?.id }
 
     func start() {
         stopped = false
@@ -111,16 +147,16 @@ final class AppState: ObservableObject {
         guard snapshot.revision > revision else { return }
         entries = snapshot.entries
         revision = snapshot.revision
-        if selectedID == nil || !filteredEntries.contains(where: { $0.id == selectedID }) {
-            selectedID = filteredEntries.first?.id
-        }
+        if let previewID, !entries.contains(where: { $0.id == previewID }) { self.previewID = nil }
+        refreshSearch()
     }
 
     func beginBrowsing() {
         visibleOrder = entries.map(\.id)
+        refreshSearch()
         selectedID = filteredEntries.first?.id
     }
-    func endBrowsing() { visibleOrder = nil }
+    func endBrowsing() { visibleOrder = nil; previewID = nil; refreshSearch() }
 
     var unseenCount: Int {
         guard let visibleOrder else { return 0 }
@@ -145,34 +181,18 @@ final class AppState: ObservableObject {
     }
 
     func copy(_ entry: ClipboardEntry) {
-        let board = NSPasteboard.general
-        // Load and validate before clearing the current pasteboard.
-        switch entry.kind {
-        case .text, .link:
-            board.clearContents()
-            guard board.setString(entry.text, forType: .string) else { message = "无法写入剪贴板。"; return }
-        case .image:
-            let url = repository.imageURL(for: entry.id)
-            Task { [weak self] in
-                do {
-                    let data = try await Task.detached { try Data(contentsOf: url) }.value
-                    board.clearContents()
-                    guard board.setData(data, forType: .png) else { self?.message = "无法写入剪贴板。"; return }
-                    self?.monitor?.discardCurrentChange()
-                    self?.message = "已复制，可回到原应用粘贴。"
-                } catch { self?.message = error.localizedDescription }
-            }
-            return
-        case .files:
-            guard entry.filePaths.allSatisfy({ FileManager.default.fileExists(atPath: $0) }) else {
-                message = "原文件已移动或删除，无法复制。"; return
-            }
-            let urls = entry.filePaths.map { NSURL(fileURLWithPath: $0) }
-            board.clearContents()
-            guard board.writeObjects(urls) else { message = "无法写入剪贴板。"; return }
+        guard !isCopying else { return }
+        isCopying = true
+        Task { [weak self] in
+            guard let self else { return }
+            defer { self.isCopying = false }
+            do {
+                let payload = try await ClipboardPayload.prepare(entry, imageURL: self.repository.imageURL(for: entry.id))
+                try payload.write(to: .general)
+                self.monitor?.discardCurrentChange()
+                self.message = "已复制，可回到原应用按 ⌘V 粘贴。"
+            } catch { self.message = error.localizedDescription }
         }
-        monitor?.discardCurrentChange()
-        message = "已复制，可回到原应用粘贴。"
     }
 
     var pendingTransactions: [Task<HistorySnapshot, Error>] { Array(writes.values) }
@@ -199,5 +219,14 @@ final class AppState: ObservableObject {
         case "dark": NSApp.appearance = NSAppearance(named: .darkAqua)
         default: NSApp.appearance = nil
         }
+    }
+}
+
+struct ClearHistoryRequest: Identifiable {
+    let includeFavorites: Bool
+    var id: Bool { includeFavorites }
+    var title: String { includeFavorites ? "清空全部历史？" : "清空普通历史？" }
+    var explanation: String {
+        includeFavorites ? "所有历史和收藏记录将被删除。原文件不受影响，此操作无法撤销。" : "未收藏的历史记录将被删除。收藏和原文件会保留，此操作无法撤销。"
     }
 }

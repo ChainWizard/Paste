@@ -14,9 +14,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     override init() {
         let isPipelineTest = CommandLine.arguments.contains("--pipeline-smoke-test")
-        let directory = isPipelineTest ? FileManager.default.temporaryDirectory.appendingPathComponent("PastePipeline-\(UUID())") : nil
+        let isUITest = CommandLine.arguments.contains("--ui-smoke-test")
+        let directory = (isPipelineTest || isUITest) ? FileManager.default.temporaryDirectory.appendingPathComponent("PastePipeline-\(UUID())") : nil
         testDirectory = directory
-        state = AppState(directory: directory, observesClipboard: !isPipelineTest)
+        state = AppState(directory: directory, observesClipboard: !(isPipelineTest || isUITest))
         super.init()
     }
 
@@ -32,7 +33,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.statusItem?.button?.toolTip = paused ? "Paste · 已暂停" : "Paste"
         }.store(in: &subscriptions)
         if CommandLine.arguments.contains("--show-panel") { panelController.show() }
-        if testDirectory != nil {
+        if let index = CommandLine.arguments.firstIndex(of: "--ui-smoke-test"), CommandLine.arguments.count > index + 1 {
+            let output = URL(fileURLWithPath: CommandLine.arguments[index + 1], isDirectory: true)
+            Task { @MainActor [self] in
+                do {
+                    try await NativeUITest.run(state: state, controller: panelController, output: output)
+                    NSApp.terminate(nil)
+                } catch { print("Native UI test failed: \(error)"); fflush(stdout); exit(1) }
+            }
+        } else if testDirectory != nil {
             state.start()
             Task { @MainActor [self] in
                 await state.waitForPendingOperations()
@@ -151,6 +160,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         guard let directory = testDirectory else { return }
         defer { try? FileManager.default.removeItem(at: directory) }
+        guard CommandLine.arguments.contains("--pipeline-smoke-test") else { return }
         let data = try? Data(contentsOf: directory.appendingPathComponent("history.json"))
         let json = data.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
         let entries = json?["entries"] as? [[String: Any]] ?? []
