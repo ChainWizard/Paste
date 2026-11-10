@@ -50,12 +50,7 @@ struct ClipboardEntry: Identifiable, Codable, Equatable, Sendable {
         }
     }
 
-    func matches(_ query: String) -> Bool {
-        let fields = [text, source.name, kind.title] + filePaths
-        return query.split(whereSeparator: \.isWhitespace).allSatisfy {
-            token in fields.contains { $0.range(of: String(token), options: [.caseInsensitive, .diacriticInsensitive]) != nil }
-        }
-    }
+    func matches(_ query: String) -> Bool { HistorySearch.matches(self, query: query) }
 
     static func digest(kind: ContentKind, data: Data) -> String {
         var bytes = Data(kind.rawValue.utf8)

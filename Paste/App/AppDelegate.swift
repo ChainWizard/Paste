@@ -16,9 +16,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     override init() {
         let isPipelineTest = CommandLine.arguments.contains("--pipeline-smoke-test")
         let isUITest = CommandLine.arguments.contains("--ui-smoke-test")
-        let directory = (isPipelineTest || isUITest) ? FileManager.default.temporaryDirectory.appendingPathComponent("PastePipeline-\(UUID())") : nil
+        let isPerformanceTest = CommandLine.arguments.contains("--performance-test")
+        let directory = (isPipelineTest || isUITest || isPerformanceTest) ? FileManager.default.temporaryDirectory.appendingPathComponent("PastePipeline-\(UUID())") : nil
         testDirectory = directory
-        let testing = isPipelineTest || isUITest || CommandLine.arguments.contains("--smoke-test")
+        let testing = isPipelineTest || isUITest || isPerformanceTest || CommandLine.arguments.contains("--smoke-test")
         let domain = testing ? "PasteTests.\(UUID())" : nil
         testDefaultsDomain = domain
         let defaults = domain.flatMap(UserDefaults.init(suiteName:)) ?? .standard
@@ -33,14 +34,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.showSettings()
         })
         installStatusItem()
-        let isTesting = CommandLine.arguments.contains(where: { ["--smoke-test", "--pipeline-smoke-test", "--ui-smoke-test"].contains($0) })
+        let isTesting = CommandLine.arguments.contains(where: { ["--smoke-test", "--pipeline-smoke-test", "--ui-smoke-test", "--performance-test"].contains($0) })
         if !isTesting { state.installGlobalShortcut { [weak self] in self?.panelController.toggle() } }
         state.$isPaused.sink { [weak self] paused in
             self?.pauseMenuItem?.title = paused ? "恢复记录" : "暂停记录"
             self?.statusItem?.button?.toolTip = paused ? "Paste · 已暂停" : "Paste"
         }.store(in: &subscriptions)
         if CommandLine.arguments.contains("--show-panel") { panelController.show() }
-        if let index = CommandLine.arguments.firstIndex(of: "--ui-smoke-test"), CommandLine.arguments.count > index + 1 {
+        if let index = CommandLine.arguments.firstIndex(of: "--performance-test"), CommandLine.arguments.count > index + 1, let directory = testDirectory {
+            let output = URL(fileURLWithPath: CommandLine.arguments[index + 1], isDirectory: true)
+            Task { @MainActor in
+                do { try await NativePerformanceTest.run(directory: directory, output: output); NSApp.terminate(nil) }
+                catch { print("Performance test failed: \(error)"); fflush(stdout); exit(1) }
+            }
+        } else if let index = CommandLine.arguments.firstIndex(of: "--ui-smoke-test"), CommandLine.arguments.count > index + 1 {
             let output = URL(fileURLWithPath: CommandLine.arguments[index + 1], isDirectory: true)
             Task { @MainActor [self] in
                 do {

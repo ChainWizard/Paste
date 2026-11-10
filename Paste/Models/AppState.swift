@@ -20,6 +20,8 @@ final class AppState: ObservableObject {
     @Published var previewID: UUID?
     @Published var clearRequest: ClearHistoryRequest?
     private var searchTask: Task<Void, Never>?
+    private var indexingTask: Task<Void, Never>?
+    private let searchIndex = HistorySearchIndex()
     private var searchGeneration = 0
     @Published private(set) var shortcut: KeyboardShortcut
     @Published private(set) var shortcutRegistered = false
@@ -81,20 +83,21 @@ final class AppState: ObservableObject {
         searchGeneration += 1
         let generation = searchGeneration
         searchTask?.cancel()
+        indexingTask?.cancel()
         let entries = entries, order = visibleOrder, query = query
         let favorites = favoritesOnly, kind = contentFilter
         if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             setSearchResults(HistorySearch.filter(entries, order: order, query: "", favoritesOnly: favorites, kind: kind))
             isSearching = false
+            indexingTask = Task(priority: .utility) { [searchIndex] in try? await searchIndex.prepare(entries) }
             return
         }
         isSearching = true
         searchTask = Task { [weak self] in
             if debounce { try? await Task.sleep(for: .milliseconds(100)) }
             guard !Task.isCancelled else { return }
-            let result = await Task.detached(priority: .userInitiated) {
-                HistorySearch.filter(entries, order: order, query: query, favoritesOnly: favorites, kind: kind)
-            }.value
+            guard let searchIndex = self?.searchIndex else { return }
+            guard let result = try? await searchIndex.filter(entries, order: order, query: query, favoritesOnly: favorites, kind: kind) else { return }
             guard !Task.isCancelled, let self, generation == self.searchGeneration else { return }
             self.setSearchResults(result)
             self.isSearching = false
@@ -344,6 +347,7 @@ final class AppState: ObservableObject {
 
     func stopCapture() {
         stopped = true
+        searchTask?.cancel(); indexingTask?.cancel()
         monitor?.stop()
         cleanupTimer?.invalidate()
         cleanupTimer = nil

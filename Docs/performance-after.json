@@ -1,0 +1,47 @@
+{
+  "burst100Milliseconds" : 73.773291999999998,
+  "idleCPUPercentOfOneCore" : 0.2555385922123356,
+  "idleResidentBytes" : 95797248,
+  "idleSeconds" : 5.2496962919999994,
+  "initialResidentBytes" : 94912512,
+  "mainLoopMaxDelayMilliseconds" : 2.0417079999999999,
+  "mainLoopP95DelayMilliseconds" : 1.7430839999999996,
+  "note" : "Synthetic history and named pasteboard only. Idle is measured before the stress run with an empty named pasteboard. Peak and post-stress memory include allocator retention from the entire stress run. Search timing excludes the 100 ms input debounce.",
+  "peakResidentBytes" : 632930304,
+  "postStressResidentBytes" : 567902208,
+  "samples" : [
+    {
+      "entries" : 1000,
+      "indexBuildMilliseconds" : 49.343375000000002,
+      "loadMilliseconds" : 28.869959000000001,
+      "name" : "typical-1000",
+      "payloadBytes" : 4117780,
+      "searchMedianMilliseconds" : 1.5392079999999999,
+      "searchP95Milliseconds" : 2.6197919999999999,
+      "writeMedianMilliseconds" : 15.946167000000001,
+      "writeP95Milliseconds" : 17.162209000000001
+    },
+    {
+      "entries" : 10000,
+      "indexBuildMilliseconds" : 143.34200000000001,
+      "loadMilliseconds" : 159.095958,
+      "name" : "many-10000",
+      "payloadBytes" : 10477780,
+      "searchMedianMilliseconds" : 10.352333,
+      "searchP95Milliseconds" : 12.3985,
+      "writeMedianMilliseconds" : 84.076542000000003,
+      "writeP95Milliseconds" : 88.003583000000006
+    },
+    {
+      "entries" : 1000,
+      "indexBuildMilliseconds" : 734.198667,
+      "loadMilliseconds" : 285.07016700000003,
+      "name" : "long-1000",
+      "payloadBytes" : 65557780,
+      "searchMedianMilliseconds" : 7.8811660000000003,
+      "searchP95Milliseconds" : 28.754083000000001,
+      "writeMedianMilliseconds" : 160.044792,
+      "writeP95Milliseconds" : 170.47616600000001
+    }
+  ]
+}

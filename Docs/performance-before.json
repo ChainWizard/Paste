@@ -1,0 +1,43 @@
+{
+  "burst100Milliseconds" : 76.132292000000007,
+  "idleCPUPercentOfOneCore" : 0.2163789866670352,
+  "idleResidentBytes" : 446676992,
+  "idleSeconds" : 5.2495855420000002,
+  "initialResidentBytes" : 95076352,
+  "mainLoopMaxDelayMilliseconds" : 15.660583000000003,
+  "mainLoopP95DelayMilliseconds" : 1.7570419999999984,
+  "note" : "Synthetic history and named pasteboard only. Peak memory includes the entire stress run. Search timing excludes the 100 ms input debounce.",
+  "peakResidentBytes" : 531480576,
+  "samples" : [
+    {
+      "entries" : 1000,
+      "loadMilliseconds" : 28.700792,
+      "name" : "typical-1000",
+      "payloadBytes" : 4117780,
+      "searchMedianMilliseconds" : 388.056917,
+      "searchP95Milliseconds" : 756.92416600000001,
+      "writeMedianMilliseconds" : 15.489958,
+      "writeP95Milliseconds" : 16.058208
+    },
+    {
+      "entries" : 10000,
+      "loadMilliseconds" : 142.01066599999999,
+      "name" : "many-10000",
+      "payloadBytes" : 10477780,
+      "searchMedianMilliseconds" : 1027.883458,
+      "searchP95Milliseconds" : 1876.1823749999999,
+      "writeMedianMilliseconds" : 77.391958000000002,
+      "writeP95Milliseconds" : 82.768792000000005
+    },
+    {
+      "entries" : 1000,
+      "loadMilliseconds" : 254.32825,
+      "name" : "long-1000",
+      "payloadBytes" : 65557780,
+      "searchMedianMilliseconds" : 6250.308583,
+      "searchP95Milliseconds" : 11741.69975,
+      "writeMedianMilliseconds" : 142.475708,
+      "writeP95Milliseconds" : 245.50058300000001
+    }
+  ]
+}
