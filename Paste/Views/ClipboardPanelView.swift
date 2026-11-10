@@ -47,6 +47,7 @@ struct ClipboardPanelView: View {
                             LazyHStack(spacing: 12) {
                                 ForEach(state.filteredEntries) { entry in ClipboardCardView(entry: entry, state: state).id(entry.id) }
                             }.padding(.horizontal, 20).padding(.vertical, 10)
+                                .background(HiddenNativeScrollIndicators().frame(width: 0, height: 0).accessibilityHidden(true))
                         }.scrollIndicators(.hidden)
                         .onChange(of: state.selectedID) { _, id in
                             guard let id else { return }
@@ -113,5 +114,55 @@ struct ClipboardPanelView: View {
         if !state.query.isEmpty || state.contentFilter != "全部" { return "换个关键词，或试试其他分类。" }
         if state.isPaused { return "现有历史仍可使用，恢复后记录新的复制内容。" }
         return state.favoritesOnly ? "点击卡片上的星标，常用内容就会留在这里。" : "复制文本、链接、图片或文件，随时回到手边。"
+    }
+}
+
+
+/// Keep native indicators disabled even when AppKit uses legacy/always-visible scrollers.
+private struct HiddenNativeScrollIndicators: NSViewRepresentable {
+    func makeNSView(context: Context) -> IndicatorGuardView { IndicatorGuardView() }
+    func updateNSView(_ view: IndicatorGuardView, context: Context) { view.attach() }
+    static func dismantleNSView(_ view: IndicatorGuardView, coordinator: ()) { view.detach() }
+
+    final class IndicatorGuardView: NSView {
+        private weak var scrollView: NSScrollView?
+        private var observations: [NSKeyValueObservation] = []
+
+        override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); attach() }
+        override func viewDidMoveToSuperview() {
+            super.viewDidMoveToSuperview()
+            attach()
+            DispatchQueue.main.async { [weak self] in self?.attach() }
+        }
+        func attach() {
+            guard window != nil, let scroll = enclosingScrollView else { detach(); return }
+            if scrollView !== scroll {
+                observations.removeAll()
+                scrollView = scroll
+                observations = [
+                    scroll.observe(\.hasHorizontalScroller, options: [.new]) { [weak self] _, _ in
+                        MainActor.assumeIsolated { self?.hideIndicators() }
+                    },
+                    scroll.observe(\.hasVerticalScroller, options: [.new]) { [weak self] _, _ in
+                        MainActor.assumeIsolated { self?.hideIndicators() }
+                    },
+                    scroll.observe(\.scrollerStyle, options: [.new]) { [weak self] _, _ in
+                        MainActor.assumeIsolated { self?.hideIndicators() }
+                    }
+                ]
+            }
+            hideIndicators()
+        }
+        func detach() {
+            observations.removeAll()
+            scrollView = nil
+        }
+        private func hideIndicators() {
+            guard let scroll = scrollView else { return }
+            if scroll.hasHorizontalScroller { scroll.hasHorizontalScroller = false }
+            if scroll.hasVerticalScroller { scroll.hasVerticalScroller = false }
+            scroll.horizontalScroller?.isHidden = true
+            scroll.verticalScroller?.isHidden = true
+        }
     }
 }

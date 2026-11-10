@@ -72,6 +72,26 @@ enum NativeUITest {
             try render(panel, to: output.appendingPathComponent("\(name).png"))
             expect(panel.contentView?.bounds.width == CGFloat(width), "\(name) frame")
         }
+        if let scroll = panel.contentView.flatMap({ scrollView(in: $0) }) {
+            let previousStyle = scroll.scrollerStyle
+            scroll.scrollerStyle = .legacy
+            scroll.hasHorizontalScroller = true
+            scroll.hasVerticalScroller = true
+            try await Task.sleep(for: .milliseconds(150))
+            expect(!scroll.hasHorizontalScroller && !scroll.hasVerticalScroller, "legacy scrollers stay disabled with overflowing cards")
+            try render(panel, to: output.appendingPathComponent("panel-legacy-no-scrollbar.png"))
+            let origin = scroll.contentView.bounds.origin
+            scroll.contentView.scroll(to: NSPoint(x: origin.x + 120, y: origin.y))
+            scroll.reflectScrolledClipView(scroll.contentView)
+            expect(scroll.contentView.bounds.minX > origin.x, "horizontal content still scrolls without an indicator")
+            scroll.contentView.scroll(to: origin)
+            scroll.scrollerStyle = .overlay
+            scroll.hasHorizontalScroller = true
+            state.isPaused.toggle(); state.isPaused.toggle()
+            try await Task.sleep(for: .milliseconds(150))
+            expect(!scroll.hasHorizontalScroller && !scroll.hasVerticalScroller, "overlay indicators remain disabled after view updates")
+            scroll.scrollerStyle = previousStyle
+        } else { failures.append("native card scroll view missing") }
         panel.setFrame(originalFrame, display: true)
         NSApp.appearance = NSAppearance(named: .aqua)
         print("Keyboard fixture: firstResponder=\(String(describing: panel.firstResponder.map { type(of: $0) })), filteredCount=\(state.filteredEntries.count), queryEmpty=\(state.query.isEmpty)")
@@ -144,7 +164,7 @@ enum NativeUITest {
         controller.hide(animated: false)
         failures += try await NativeSettingsTest.run()
         failures += try await checkPanelInteractions(output: output)
-        let report: [String: Any] = ["passed": failures.isEmpty, "failures": failures, "fixtureOnly": true, "checks": 55, "screens": NSScreen.screens.count, "accessibilityGranted": state.accessibilityGranted]
+        let report: [String: Any] = ["passed": failures.isEmpty, "failures": failures, "fixtureOnly": true, "checks": 58, "screens": NSScreen.screens.count, "accessibilityGranted": state.accessibilityGranted]
         let data = try JSONSerialization.data(withJSONObject: report, options: [.prettyPrinted, .sortedKeys])
         try data.write(to: output.appendingPathComponent("verification.json"))
         print(String(data: data, encoding: .utf8)!)
