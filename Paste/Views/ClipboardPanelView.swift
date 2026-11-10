@@ -18,17 +18,6 @@ struct ClipboardPanelView: View {
                     }.pickerStyle(.segmented).frame(width: compact ? 112 : 140).labelsHidden()
                     Spacer(minLength: 0)
                     SearchField(text: $state.query, onReady: searchReady).frame(maxWidth: 260).frame(height: 26)
-                    if !compact {
-                        Button { state.isPaused.toggle() } label: { Image(systemName: state.isPaused ? "play" : "pause") }
-                            .help(state.isPaused ? "恢复记录" : "暂停记录").accessibilityLabel(state.isPaused ? "恢复记录" : "暂停记录")
-                    }
-                    Menu {
-                        Button(state.isPaused ? "恢复记录" : "暂停记录") { state.isPaused.toggle() }
-                        Button("设置…", action: openSettings)
-                        Divider()
-                        Button("清空普通历史…", role: .destructive) { state.clearRequest = ClearHistoryRequest(includeFavorites: false) }
-                        Button("清空全部历史…", role: .destructive) { state.clearRequest = ClearHistoryRequest(includeFavorites: true) }
-                    } label: { Image(systemName: "ellipsis.circle") }.menuStyle(.borderlessButton).fixedSize().help("更多操作")
                     Button(action: close) { Image(systemName: "xmark") }.help("关闭面板 · Esc").accessibilityLabel("关闭面板")
                 }.buttonStyle(.borderless).padding(.horizontal, 20).padding(.top, 18).padding(.bottom, 12)
                 HStack(spacing: compact ? 2 : 6) {
