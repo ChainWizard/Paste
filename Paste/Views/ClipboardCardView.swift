@@ -26,9 +26,14 @@ struct ClipboardCardView: View {
                     } else {
                         VStack(alignment: .leading, spacing: 8) {
                             if entry.kind == .files { Image(systemName: "doc").font(.system(size: 25)).foregroundStyle(.secondary) }
-                            Text(entry.title).font(.system(size: 13, weight: .medium)).lineLimit(2)
-                            Text(entry.kind == .files ? entry.filePaths.prefix(4).map { URL(fileURLWithPath: $0).lastPathComponent }.joined(separator: "\n") : String(entry.text.prefix(500)))
-                                .font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(4)
+                            if entry.kind == .text {
+                                Text(String(entry.text.prefix(500)))
+                                    .font(.system(size: 13)).foregroundStyle(.primary).lineLimit(6)
+                            } else {
+                                Text(entry.title).font(.system(size: 13, weight: .medium)).lineLimit(2)
+                                Text(entry.kind == .files ? entry.filePaths.prefix(4).map { URL(fileURLWithPath: $0).lastPathComponent }.joined(separator: "\n") : String(entry.text.prefix(500)))
+                                    .font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(4)
+                            }
                             Spacer(minLength: 0)
                         }.frame(maxWidth: .infinity, alignment: .leading)
                     }
