@@ -1,0 +1,28 @@
+# macOS
+.DS_Store
+._*
+
+# Xcode and Swift build products
+build/
+DerivedData/
+.build/
+.swiftpm/
+*.xcuserstate
+xcuserdata/
+*.xcscmblueprint
+*.xccheckout
+*.app/
+*.dSYM/
+*.xcarchive/
+
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+*.p12
+*.mobileprovision
+
+# Temporary files
+*.log
+*.swp
+*~
