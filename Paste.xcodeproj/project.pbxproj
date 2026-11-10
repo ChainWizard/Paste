@@ -1,0 +1,30 @@
+// !$*UTF8*$!
+{ archiveVersion = 1; classes = {}; objectVersion = 56; objects = {
+8AA8E6CEC8006F72A44F6E79 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Paste/App/AppDelegate.swift"; sourceTree = SOURCE_ROOT; };
+4540F059BC01CC788A41F045 = { isa = PBXBuildFile; fileRef = 8AA8E6CEC8006F72A44F6E79; };
+F1E6680C403A5DD10375893F = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Paste/App/ClipboardPanelController.swift"; sourceTree = SOURCE_ROOT; };
+2A87707BF312BA1D598075C2 = { isa = PBXBuildFile; fileRef = F1E6680C403A5DD10375893F; };
+1D310A8FCA267B7057524EE5 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Paste/App/PasteApplication.swift"; sourceTree = SOURCE_ROOT; };
+171DE648D550798F7412370D = { isa = PBXBuildFile; fileRef = 1D310A8FCA267B7057524EE5; };
+A5EDA985801C67C4F90E612C = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Paste/Models/AppState.swift"; sourceTree = SOURCE_ROOT; };
+2D729E9967E4DBE9B0FB2F87 = { isa = PBXBuildFile; fileRef = A5EDA985801C67C4F90E612C; };
+781F4CDADB7D5ADA7538FCFD = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Paste/Views/ClipboardPanelView.swift"; sourceTree = SOURCE_ROOT; };
+6B23466B0506F570885FEFD0 = { isa = PBXBuildFile; fileRef = 781F4CDADB7D5ADA7538FCFD; };
+067FA25104061D9F639991BD = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Paste/Views/SettingsView.swift"; sourceTree = SOURCE_ROOT; };
+F0159B7A50061091A8A88EE9 = { isa = PBXBuildFile; fileRef = 067FA25104061D9F639991BD; };
+59BD0A3FF43B32849B319E64 = { isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Paste/Resources/Info.plist; sourceTree = SOURCE_ROOT; };
+38A007151ABE87CC01A5B6E9 = { isa = PBXFileReference; explicitFileType = wrapper.application; path = Paste.app; sourceTree = BUILT_PRODUCTS_DIR; };
+64292B1C2B2E13EAD8788FC8 = { isa = PBXGroup; children = (8AA8E6CEC8006F72A44F6E79,F1E6680C403A5DD10375893F,1D310A8FCA267B7057524EE5,A5EDA985801C67C4F90E612C,781F4CDADB7D5ADA7538FCFD,067FA25104061D9F639991BD,59BD0A3FF43B32849B319E64,FBDC4F23F93125BBEEAE800C); sourceTree = "<group>"; };
+FBDC4F23F93125BBEEAE800C = { isa = PBXGroup; children = (38A007151ABE87CC01A5B6E9); name = Products; sourceTree = "<group>"; };
+BCE16DD0260827ECF338C787 = { isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (4540F059BC01CC788A41F045,2A87707BF312BA1D598075C2,171DE648D550798F7412370D,2D729E9967E4DBE9B0FB2F87,6B23466B0506F570885FEFD0,F0159B7A50061091A8A88EE9); runOnlyForDeploymentPostprocessing = 0; };
+7561BFB015D8F536760CB671 = { isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+0189424A5A60FED329FA868E = { isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+89E1FD6268CC0F221A2BE178 = { isa = XCBuildConfiguration; buildSettings = { MACOSX_DEPLOYMENT_TARGET = 14.0; SDKROOT = macosx; CLANG_ENABLE_MODULES = YES; }; name = Debug; };
+E6DE6C99132752C914FEF632 = { isa = XCBuildConfiguration; buildSettings = { MACOSX_DEPLOYMENT_TARGET = 14.0; SDKROOT = macosx; CLANG_ENABLE_MODULES = YES; }; name = Release; };
+862894B703A6DEDF96A9DD6C = { isa = XCConfigurationList; buildConfigurations = (89E1FD6268CC0F221A2BE178,E6DE6C99132752C914FEF632); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+7082CC0B6FC1282FCEABD07A = { isa = XCBuildConfiguration; buildSettings = { MACOSX_DEPLOYMENT_TARGET = 14.0; SDKROOT = macosx; CLANG_ENABLE_MODULES = YES; PRODUCT_NAME = Paste; PRODUCT_BUNDLE_IDENTIFIER = local.paste.mac; INFOPLIST_FILE = Paste/Resources/Info.plist; SWIFT_VERSION = 6.0; CURRENT_PROJECT_VERSION = 1; MARKETING_VERSION = 0.1.0; CODE_SIGN_STYLE = Automatic; CODE_SIGN_IDENTITY = "-"; ENABLE_HARDENED_RUNTIME = YES; COMBINE_HIDPI_IMAGES = YES; SWIFT_OPTIMIZATION_LEVEL = "-Onone"; SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG; }; name = Debug; };
+639A7CA24D39909E713B47F7 = { isa = XCBuildConfiguration; buildSettings = { MACOSX_DEPLOYMENT_TARGET = 14.0; SDKROOT = macosx; CLANG_ENABLE_MODULES = YES; PRODUCT_NAME = Paste; PRODUCT_BUNDLE_IDENTIFIER = local.paste.mac; INFOPLIST_FILE = Paste/Resources/Info.plist; SWIFT_VERSION = 6.0; CURRENT_PROJECT_VERSION = 1; MARKETING_VERSION = 0.1.0; CODE_SIGN_STYLE = Automatic; CODE_SIGN_IDENTITY = "-"; ENABLE_HARDENED_RUNTIME = YES; COMBINE_HIDPI_IMAGES = YES; SWIFT_OPTIMIZATION_LEVEL = "-O"; }; name = Release; };
+C57128001CE614BF8549D6BB = { isa = XCConfigurationList; buildConfigurations = (7082CC0B6FC1282FCEABD07A,639A7CA24D39909E713B47F7); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+0E8A3AD980EC179856012B7E = { isa = PBXNativeTarget; buildConfigurationList = C57128001CE614BF8549D6BB; buildPhases = (BCE16DD0260827ECF338C787,7561BFB015D8F536760CB671,0189424A5A60FED329FA868E); buildRules = (); dependencies = (); name = Paste; productName = Paste; productReference = 38A007151ABE87CC01A5B6E9; productType = "com.apple.product-type.application"; };
+98F54143AB4E86B28C3AFEE0 = { isa = PBXProject; attributes = { LastSwiftUpdateCheck = 2610; LastUpgradeCheck = 2610; }; buildConfigurationList = 862894B703A6DEDF96A9DD6C; compatibilityVersion = "Xcode 14.0"; developmentRegion = zh_CN; hasScannedForEncodings = 0; knownRegions = (en,zh_CN,Base); mainGroup = 64292B1C2B2E13EAD8788FC8; productRefGroup = FBDC4F23F93125BBEEAE800C; projectDirPath = ""; projectRoot = ""; targets = (0E8A3AD980EC179856012B7E); };
+}; rootObject = 98F54143AB4E86B28C3AFEE0; }

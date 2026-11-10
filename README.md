@@ -8,7 +8,7 @@
 
 ## 开发状态
 
-已完成需求整理、开发环境检查、任务拆分和首版界面设计。当前包含项目目录、开发文档和交互设计原型；Xcode 工程和可运行的原生应用将在后续任务中创建。
+已完成需求整理、首版界面设计及原生工程骨架。当前可以运行菜单栏、底部面板和设置窗口，支持外观选择。剪贴板采集、历史存储、卡片及粘贴功能尚待接入。
 
 完整任务及验收条件见 [开发任务清单](DEVELOPMENT_TASKS.md)。
 
@@ -32,3 +32,22 @@
 - 不提供账号、云服务或跨设备同步。
 
 文件引用只记录位置，不备份或修改原文件。应用自己的历史数据计划存放在用户 Application Support 目录中，与源代码分开。
+
+## 编译与运行
+
+使用 Xcode 26.1.1 或兼容的 Xcode 打开 `Paste.xcodeproj`，选择 Paste scheme 后运行。最低目标系统为 macOS 14。默认运行参数 `--show-panel` 会在启动时打开面板。
+
+```sh
+xcodebuild -project Paste.xcodeproj -scheme Paste -configuration Debug -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
+open build/Build/Products/Debug/Paste.app --args --show-panel
+```
+
+验证真实窗口生命周期：
+
+```sh
+./build/Build/Products/Debug/Paste.app/Contents/MacOS/Paste --smoke-test
+```
+
+该检查使用独立应用进程，检查面板边界、窗口复用、关闭重开及菜单暂停状态，输出 JSON 并退出。它不访问剪贴板。完整流程和多显示器视觉检查仍需继续完成。
+
+Release 构建将上述配置改为 `Release`。当前为本机开发版本，尚未配置分发签名和公证。构建输出位于被 Git 忽略的 `build/` 目录。
