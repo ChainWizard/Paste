@@ -8,10 +8,12 @@ final class ClipboardPanel: NSPanel {
     override var canBecomeKey: Bool { allowsKeyboardFocus }
     override var canBecomeMain: Bool { false }
     var handleKey: ((NSEvent) -> Bool)?
+    var onPointerDown: ((NSEvent) -> Void)?
     override func sendEvent(_ event: NSEvent) {
         if event.type == .flagsChanged { onModifiersChanged?(event.modifierFlags) }
         if event.type == .keyDown, handleKey?(event) == true { return }
         super.sendEvent(event)
+        if event.type == .leftMouseDown { onPointerDown?(event) }
     }
     var onModifiersChanged: ((NSEvent.ModifierFlags) -> Void)?
     var onEscape: (() -> Void)?
@@ -135,6 +137,7 @@ final class ClipboardPanelController: NSObject, NSWindowDelegate {
         panel.contentView = container
         panel.initialFirstResponder = container
         panel.handleKey = { [weak self] in self?.handleKey($0) ?? false }
+        panel.onPointerDown = { [weak self] in self?.handlePanelClick($0) }
         panel.onModifiersChanged = { [weak state] flags in
             guard let state else { return }
             state.showQuickNumbers = flags.contains(state.quickPasteModifier.flags)
@@ -296,6 +299,30 @@ final class ClipboardPanelController: NSObject, NSWindowDelegate {
         menuObservers.removeAll(); trackingMenus = 0; isMonitoringOutsideClicks = false
     }
 
+    func handlePanelClick(_ event: NSEvent) {
+        guard event.window === panel, panel.isVisible, !isHiding, panel.attachedSheet == nil,
+              state.textEditor == nil, state.renameEntry == nil,
+              state.clearRequest == nil, state.boardRemoval == nil,
+              let editor = panel.firstResponder as? NSTextView, editor.isFieldEditor,
+              let root = panel.contentView else { return }
+        // Glass-hosted SwiftUI hit testing may return the hosting view rather than
+        // the native field editor; protect the editor's actual bounds explicitly.
+        if editor.bounds.contains(editor.convert(event.locationInWindow, from: nil)) { return }
+        var hit = root.hitTest(root.convert(event.locationInWindow, from: nil))
+        while let view = hit {
+            // Clicking or selecting within either native input must retain its editor.
+            if view is NSTextField || view is NSTextView { return }
+            hit = view.superview
+        }
+        // Run after the click reaches its control, so collapsing an empty search
+        // cannot move a toolbar button out from under the pointer.
+        // AppKit commits marked text and sends end-editing when focus changes.
+        // Inline board names save through their delegate; search text is kept intact.
+        guard panel.makeFirstResponder(root) else { return }
+        state.searchFocused = false
+        if state.query.isEmpty { state.searchExpanded = false }
+    }
+
     func handleOutsideClick(at location: NSPoint, eventWindow: NSWindow? = nil) {
         // The status button handles its own toggle/menu; do not hide on mouse-down
         // before its mouse-up action runs, which would reopen the panel.
@@ -414,6 +441,7 @@ final class ClipboardPanelController: NSObject, NSWindowDelegate {
         state.searchFocused = true
         panel.contentView?.layoutSubtreeIfNeeded()
         guard let searchField else { return }
+        if let editor = searchField.currentEditor(), panel.firstResponder === editor { return }
         panel.makeFirstResponder(searchField)
     }
 

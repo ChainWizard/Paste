@@ -259,7 +259,7 @@ enum NativeUITest {
         controller.hide(animated: false)
         failures += try await NativeSettingsTest.run()
         failures += try await checkPanelInteractions(output: output)
-        let report: [String: Any] = ["passed": failures.isEmpty, "failures": failures, "fixtureOnly": true, "checks": 97, "screens": NSScreen.screens.count, "accessibilityGranted": state.accessibilityGranted]
+        let report: [String: Any] = ["passed": failures.isEmpty, "failures": failures, "fixtureOnly": true, "checks": 100, "screens": NSScreen.screens.count, "accessibilityGranted": state.accessibilityGranted]
         let data = try JSONSerialization.data(withJSONObject: report, options: [.prettyPrinted, .sortedKeys])
         try data.write(to: output.appendingPathComponent("verification.json"))
         print(String(data: data, encoding: .utf8)!)
@@ -398,6 +398,23 @@ enum NativeUITest {
         expect(!controller.handleKey(space) && (controller.panel.firstResponder as? NSTextView)?.isFieldEditor == true, "space remains search input")
         let selectingText = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .shift, timestamp: 0, windowNumber: controller.panel.windowNumber, context: nil, characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: 125)!
         expect(!controller.handleKey(selectingText) && (controller.panel.firstResponder as? NSTextView)?.isFieldEditor == true, "shift arrow preserves native search selection")
+        controller.focusSearch()
+        try await Task.sleep(for: .milliseconds(250))
+        func clickAt(_ point: NSPoint) -> NSEvent {
+            NSEvent.mouseEvent(with: .leftMouseDown, location: point, modifierFlags: [], timestamp: 0,
+                               windowNumber: controller.panel.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
+        }
+        if let editor = controller.panel.firstResponder as? NSTextView {
+            controller.handlePanelClick(clickAt(editor.convert(NSPoint(x: editor.bounds.midX, y: editor.bounds.midY), to: nil)))
+            expect(controller.panel.firstResponder === editor && state.searchFocused, "clicking inside input keeps focus")
+        } else { failures.append("search field editor missing for pointer test") }
+        state.query = "测试"
+        controller.handlePanelClick(clickAt(NSPoint(x: 4, y: 4)))
+        expect(controller.panel.firstResponder === controller.panel.contentView && !state.searchFocused && state.query == "测试" && controller.panel.isVisible, "blank panel click resigns search without clearing query or hiding")
+        state.query = ""
+        controller.focusSearch()
+        controller.handlePanelClick(clickAt(NSPoint(x: 4, y: 4)))
+        expect(!state.searchExpanded && !state.searchFocused, "blank click collapses empty search")
         state.query = "测试"
         try await Task.sleep(for: .milliseconds(200))
         let searchOrder = state.filteredEntries.map(\.id)

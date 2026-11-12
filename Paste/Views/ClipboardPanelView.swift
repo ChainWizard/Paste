@@ -6,6 +6,7 @@ struct ClipboardPanelView: View {
     let close: () -> Void
     let focusSearch: () -> Void
     let searchReady: (NSSearchField) -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         GeometryReader { geometry in
@@ -73,7 +74,8 @@ struct ClipboardPanelView: View {
                     .padding(.trailing, 26)
                     .frame(width: searching ? min(750, max(150, width - (compact ? 180 : 360))) : 0, height: 28)
                     .background(Color.primary.opacity(0.055), in: Capsule())
-                    .overlay(Capsule().strokeBorder(state.searchFocused ? Color.accentColor.opacity(0.55) : .clear, lineWidth: 2))
+                    .overlay(Capsule().strokeBorder(state.searchFocused ? Color.accentColor.opacity(0.55) : .clear, lineWidth: 2)
+                        .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: state.searchFocused))
                     .overlay(alignment: .leading) {
                         Image(systemName: "magnifyingglass").font(.system(size: 12)).foregroundStyle(.secondary)
                             .padding(.leading, 9).allowsHitTesting(false).accessibilityHidden(true)
@@ -102,12 +104,17 @@ struct ClipboardPanelView: View {
                         }.padding(.horizontal, 3).background(HiddenNativeScrollIndicators().frame(width: 0, height: 0).accessibilityHidden(true))
                     }.frame(width: boardStripWidth, height: 30)
                 }
-                if let board = state.boardEditor { inlineBoardTitle(board) }
+                if let board = state.boardEditor {
+                    inlineBoardTitle(board)
+                        .transition(reduceMotion ? .identity : .opacity.combined(with: .scale(scale: 0.96)))
+                }
                 if !searching {
                     Button { state.beginBoardCreation() } label: { Image(systemName: "plus").font(.system(size: 15, weight: .light)) }
                         .help("新建分类板 · ⇧⌘N")
                 }
             }
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.22), value: searching)
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: state.boardEditor?.id)
             HStack {
                 if !compact {
                     if state.isSearching { ProgressView().controlSize(.mini) }
