@@ -37,6 +37,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         panelController = ClipboardPanelController(state: state, openSettings: { [weak self] in
             self?.showSettings()
         })
+        state.onShowGuide = { [weak self] in self?.showOnboarding() }
         installStatusItem()
         let isTesting = CommandLine.arguments.contains(where: { ["--smoke-test", "--pipeline-smoke-test", "--ui-smoke-test", "--performance-test"].contains($0) })
         if !isTesting { state.installGlobalShortcut { [weak self] in self?.panelController.toggle() } }
@@ -118,6 +119,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         guard let panelController else { return false }
+        if CommandLine.arguments.contains("--interactive-fixture") { panelController.show(); return false }
         if !preferences.bool(forKey: OnboardingFlow.completedKey) { showOnboarding() }
         else { panelController.show() }
         return false
@@ -127,6 +129,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let menu = NSMenu()
         let applicationItem = NSMenuItem()
         let applicationMenu = NSMenu()
+        applicationMenu.addItem(withTitle: "关于 Paste", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+        applicationMenu.addItem(.separator())
+        let newText = applicationMenu.addItem(withTitle: "新文本项", action: #selector(newTextItem), keyEquivalent: "n")
+        newText.target = self
         let settingsItem = applicationMenu.addItem(withTitle: "设置…", action: #selector(showSettings), keyEquivalent: ",")
         settingsItem.target = self
         let guide = applicationMenu.addItem(withTitle: "使用指南…", action: #selector(showOnboarding), keyEquivalent: "")
@@ -152,12 +158,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         item.button?.image = image
         item.button?.toolTip = "Paste"
         let menu = NSMenu()
+        menu.addItem(withTitle: "关于 Paste", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+        menu.addItem(.separator())
+        let newText = menu.addItem(withTitle: "新文本项", action: #selector(newTextItem), keyEquivalent: "n")
+        newText.target = self
         let open = menu.addItem(withTitle: "打开剪贴板", action: #selector(openPanel), keyEquivalent: "")
         open.target = self
         menu.addItem(.separator())
-        let pause = menu.addItem(withTitle: "暂停记录", action: #selector(togglePause), keyEquivalent: "")
-        pause.target = self
-        pauseMenuItem = pause
+        let pauseRoot = menu.addItem(withTitle: "暂停 Paste", action: nil, keyEquivalent: "")
+        let pauseMenu = NSMenu()
+        let pause = pauseMenu.addItem(withTitle: state.isPaused ? "恢复记录" : "暂停", action: #selector(togglePause), keyEquivalent: "")
+        pause.target = self; pauseMenuItem = pause
+        for minutes in [15, 30, 60, 180, 480] {
+            let label = minutes < 60 ? "暂停 \(minutes) 分钟" : "暂停 \(minutes / 60) 小时"
+            let timed = pauseMenu.addItem(withTitle: label, action: #selector(pauseTemporarily(_:)), keyEquivalent: "")
+            timed.target = self; timed.tag = minutes
+        }
+        pauseRoot.submenu = pauseMenu
         let settings = menu.addItem(withTitle: "设置…", action: #selector(showSettings), keyEquivalent: ",")
         settings.target = self
         let guide = menu.addItem(withTitle: "使用指南…", action: #selector(showOnboarding), keyEquivalent: "")
@@ -168,15 +185,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statusItem = item
     }
 
+    @objc private func newTextItem() { panelController.show(); state.textEditor = TextEditRequest() }
+    @objc private func pauseTemporarily(_ sender: NSMenuItem) { state.pause(for: TimeInterval(sender.tag * 60)) }
     @objc private func openPanel() { panelController.show() }
     @objc private func togglePause() { state.isPaused.toggle() }
 
     @objc private func showSettings() {
         panelController.hide(animated: false)
         if settingsWindow == nil {
-            let window = utilityWindow(contentRect: NSRect(x: 0, y: 0, width: 780, height: 600),
-                                  styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
+            let window = utilityWindow(contentRect: NSRect(origin: .zero, size: SettingsView.size),
+                                  styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView], backing: .buffered, defer: false)
             window.title = "Paste 设置"
+            window.titleVisibility = .hidden
+            window.titlebarAppearsTransparent = true
             window.isReleasedWhenClosed = false
             window.contentView = NSHostingView(rootView: SettingsView(state: state))
             window.center()

@@ -6,6 +6,12 @@ struct KeyboardShortcut: Codable, Equatable, Sendable {
     var modifiers: UInt32
     var keyLabel: String
     static let standard = KeyboardShortcut(keyCode: 9, modifiers: UInt32(cmdKey | shiftKey), keyLabel: "V")
+    static let nextBoard = KeyboardShortcut(keyCode: 124, modifiers: UInt32(cmdKey), keyLabel: "→")
+    static let previousBoard = KeyboardShortcut(keyCode: 123, modifiers: UInt32(cmdKey), keyLabel: "←")
+    func matches(_ event: NSEvent) -> Bool {
+        let candidate = Self.from(event)
+        return candidate.keyCode == keyCode && candidate.modifiers == modifiers
+    }
     var display: String {
         [(controlKey, "⌃"), (optionKey, "⌥"), (shiftKey, "⇧"), (cmdKey, "⌘")].compactMap {
             modifiers & UInt32($0.0) == 0 ? nil : $0.1
@@ -105,4 +111,10 @@ final class GlobalHotKey {
         if let handler { RemoveEventHandler(handler) }
         hotKey = nil; handler = nil; current = nil
     }
+}
+
+enum PasteModifier: String, CaseIterable {
+    case command, option, control, shift
+    var title: String { switch self { case .command: "⌘ Command"; case .option: "⌥ Option"; case .control: "⌃ Control"; case .shift: "⇧ Shift" } }
+    var flags: NSEvent.ModifierFlags { switch self { case .command: .command; case .option: .option; case .control: .control; case .shift: .shift } }
 }

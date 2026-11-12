@@ -2,12 +2,14 @@ import AppKit
 
 /// Preparation never changes the pasteboard. A failed or cancelled read preserves its contents.
 enum ClipboardPayload: Sendable {
-    case text(String), image(Data), files([String])
+    case text(String), richText(String, Data), image(Data), files([String])
 
-    static func prepare(_ entry: ClipboardEntry, imageURL: URL) async throws -> ClipboardPayload {
+    static func prepare(_ entry: ClipboardEntry, imageURL: URL, plainText: Bool = false) async throws -> ClipboardPayload {
         try await Task.detached(priority: .userInitiated) {
             switch entry.kind {
-            case .text, .link: return .text(entry.text)
+            case .text, .link:
+                if !plainText, let rtf = entry.richTextData { return .richText(entry.text, rtf) }
+                return .text(entry.text)
             case .image:
                 let data = try Data(contentsOf: imageURL)
                 guard !data.isEmpty else { throw ClipboardWriteFailure.unavailableImage }
@@ -27,6 +29,10 @@ enum ClipboardPayload: Sendable {
         board.clearContents()
         let success: Bool
         switch self {
+        case .richText(let text, let data):
+            let item = NSPasteboardItem()
+            item.setString(text, forType: .string); item.setData(data, forType: .rtf)
+            success = board.writeObjects([item])
         case .text(let text): success = board.setString(text, forType: .string)
         case .image(let data): success = board.setData(data, forType: .png)
         case .files(let paths): success = board.writeObjects(paths.map { NSURL(fileURLWithPath: $0) })

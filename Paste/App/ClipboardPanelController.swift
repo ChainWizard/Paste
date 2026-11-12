@@ -62,6 +62,11 @@ final class ClipboardPanelController: NSObject, NSWindowDelegate {
     private var animationGeneration = 0
     private var isHiding = false
     private weak var slidingView: NSView?
+    private var localClickMonitor: Any?
+    private var globalClickMonitor: Any?
+    private var menuObservers: [NSObjectProtocol] = []
+    private var trackingMenus = 0
+    private(set) var isMonitoringOutsideClicks = false
     private var screenObserver: NSObjectProtocol?
     private var activationObserver: NSObjectProtocol?
     private var lastExternalTarget: PasteTarget?
@@ -88,7 +93,7 @@ final class ClipboardPanelController: NSObject, NSWindowDelegate {
         container.wantsLayer = true
         container.layer?.masksToBounds = true
         let hosting = NSHostingView(rootView: ClipboardPanelView(state: state, openSettings: openSettings,
-            close: { [weak self] in self?.hide() }, searchReady: { [weak self] in self?.searchField = $0 }))
+            close: { [weak self] in self?.hide() }, focusSearch: { [weak self] in self?.focusSearch() }, searchReady: { [weak self] in self?.searchField = $0 }))
         hosting.sizingOptions = []
         hosting.wantsLayer = true
         let backdrop = PanelBackdropView(frame: .zero)
@@ -170,6 +175,7 @@ final class ClipboardPanelController: NSObject, NSWindowDelegate {
         panel.setFrame(destinationFrame(), display: true)
         panel.alphaValue = 1
         panel.makeKeyAndOrderFront(nil)
+        if panel.allowsKeyboardFocus { startOutsideClickMonitoring() }
         if !alreadyVisible { panel.makeFirstResponder(panel.contentView) }
         guard animated, !alreadyVisible, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
         slide(from: interruptedOffset ?? hiddenSlideOffset, to: 0, duration: 0.30, hiding: false)
@@ -210,6 +216,8 @@ final class ClipboardPanelController: NSObject, NSWindowDelegate {
     }
 
     func hide(animated: Bool = true, cancelPaste: Bool = true) {
+        stopOutsideClickMonitoring()
+        state.searchExpanded = false
         if cancelPaste { state.cancelPendingPaste() }
         previewWindow?.orderOut(nil)
         state.endBrowsing()
@@ -224,6 +232,48 @@ final class ClipboardPanelController: NSObject, NSWindowDelegate {
         isHiding = true
         slide(from: start, to: hiddenSlideOffset, duration: 0.20, hiding: true)
     }
+    private func startOutsideClickMonitoring() {
+        guard !isMonitoringOutsideClicks else { return }
+        isMonitoringOutsideClicks = true
+        let mask: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown, .otherMouseDown]
+        localClickMonitor = NSEvent.addLocalMonitorForEvents(matching: mask) { [weak self] event in
+            self?.handleOutsideClick(at: NSEvent.mouseLocation, eventWindow: event.window)
+            return event // Never consume the click intended for another window.
+        }
+        globalClickMonitor = NSEvent.addGlobalMonitorForEvents(matching: mask) { [weak self] _ in
+            self?.handleOutsideClick(at: NSEvent.mouseLocation)
+        }
+        for (name, delta) in [(NSMenu.didBeginTrackingNotification, 1), (NSMenu.didEndTrackingNotification, -1)] {
+            menuObservers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.trackingMenus = max(0, (self?.trackingMenus ?? 0) + delta) }
+            })
+        }
+    }
+
+    private func stopOutsideClickMonitoring() {
+        if let localClickMonitor { NSEvent.removeMonitor(localClickMonitor) }
+        if let globalClickMonitor { NSEvent.removeMonitor(globalClickMonitor) }
+        localClickMonitor = nil; globalClickMonitor = nil
+        menuObservers.forEach(NotificationCenter.default.removeObserver)
+        menuObservers.removeAll(); trackingMenus = 0; isMonitoringOutsideClicks = false
+    }
+
+    func handleOutsideClick(at location: NSPoint, eventWindow: NSWindow? = nil) {
+        guard panel.isVisible, !isHiding, trackingMenus == 0,
+              panel.attachedSheet == nil, state.boardEditor == nil, state.textEditor == nil,
+              state.renameEntry == nil, state.boardRemoval == nil, state.clearRequest == nil else { return }
+        if let eventWindow {
+            var owner: NSWindow? = eventWindow
+            while let current = owner {
+                if current === panel || current === previewWindow { return }
+                owner = current.parent ?? current.sheetParent
+            }
+        }
+        if panel.frame.contains(location) { return }
+        if let previewWindow, previewWindow.isVisible, previewWindow.frame.contains(location) { return }
+        hide()
+    }
+
     func handleKey(_ event: NSEvent) -> Bool {
         guard state.clearRequest == nil, state.boardEditor == nil, state.textEditor == nil, state.renameEntry == nil, state.boardRemoval == nil else { return false }
         let editor = panel.firstResponder as? NSTextView
@@ -231,31 +281,37 @@ final class ClipboardPanelController: NSObject, NSWindowDelegate {
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
         var editing = editor?.isFieldEditor == true
         let modifiers = flags.intersection([.command, .shift, .control, .option])
-        let quickIndex = event.charactersIgnoringModifiers.flatMap(Int.init).flatMap { (1...9).contains($0) ? $0 - 1 : nil }
-        let cardCommand = modifiers == .command &&
-            (event.charactersIgnoringModifiers == "c" || [51, 117].contains(event.keyCode) || quickIndex != nil)
-        let cardNavigation = modifiers.isEmpty && [123, 124, 125, 126, 36, 76, 53].contains(event.keyCode)
+        let digitKeyCodes: [UInt16: Int] = [18: 0, 19: 1, 20: 2, 21: 3, 23: 4, 22: 5, 26: 6, 28: 7, 25: 8,
+                                                  83: 0, 84: 1, 85: 2, 86: 3, 87: 4, 88: 5, 89: 6, 91: 7, 92: 8]
+        let quickIndex = digitKeyCodes[event.keyCode]
+        let quickFlags = state.quickPasteModifier.flags
+        let plainFlags = state.plainTextModifier.flags
+        let quickPaste = quickIndex != nil && (modifiers == quickFlags || modifiers == quickFlags.union(plainFlags))
+        let boardCommand = state.nextBoardShortcut.matches(event) || state.previousBoardShortcut.matches(event)
+        let plainReturn = modifiers == plainFlags && [36, 76].contains(event.keyCode)
+        let cardCommand = quickPaste || boardCommand || (modifiers == .command &&
+            (event.charactersIgnoringModifiers == "c" || [51, 117].contains(event.keyCode)))
+        let cardNavigation = plainReturn || (modifiers.isEmpty && [123, 124, 125, 126, 36, 76, 53].contains(event.keyCode))
         if editing, cardCommand || cardNavigation {
             guard panel.makeFirstResponder(panel.contentView) else { return true }
             editing = false
+            if state.query.isEmpty { state.searchExpanded = false }
+        }
+        if quickPaste, let index = quickIndex {
+            if !event.isARepeat, !state.isSearching, !state.isCopying, state.filteredEntries.indices.contains(index) {
+                let entry = state.filteredEntries[index]; state.selectedID = entry.id
+                state.paste(entry, plainText: modifiers.contains(plainFlags))
+            }
+            return true
+        }
+        if boardCommand {
+            state.cycleScope(by: state.nextBoardShortcut.matches(event) ? 1 : -1)
+            return true
         }
         if flags.contains(.command) {
             if event.charactersIgnoringModifiers == "n", modifiers == .command || modifiers == [.command, .shift] {
                 if modifiers.contains(.shift) { state.boardEditor = Pinboard(name: "") }
                 else { state.textEditor = TextEditRequest() }
-                return true
-            }
-            if modifiers == .command, [123, 124].contains(event.keyCode) {
-                panel.makeFirstResponder(panel.contentView)
-                state.cycleScope(by: event.keyCode == 123 ? -1 : 1)
-                return true
-            }
-            if modifiers == .command, let index = quickIndex {
-                if !event.isARepeat, !state.isSearching, !state.isCopying, state.filteredEntries.indices.contains(index) {
-                    let entry = state.filteredEntries[index]
-                    state.selectedID = entry.id
-                    state.paste(entry)
-                }
                 return true
             }
             if !editing, [51, 117].contains(event.keyCode),
@@ -278,7 +334,7 @@ final class ClipboardPanelController: NSObject, NSWindowDelegate {
             }
             return false
         }
-        if flags.contains(.control) || flags.contains(.option) { return false }
+        if (flags.contains(.control) || flags.contains(.option)) && !plainReturn { return false }
         switch event.keyCode {
         case 53: hide(); return true
         case 125, 126: return !editing
@@ -286,7 +342,7 @@ final class ClipboardPanelController: NSObject, NSWindowDelegate {
         case 124 where !editing: state.moveSelection(by: 1); return true
         case 49 where !editing: state.previewSelected(); return true
         case 36, 76:
-            if !state.isSearching, let entry = state.selectedEntry { state.paste(entry) }
+            if !state.isSearching, let entry = state.selectedEntry { state.paste(entry, plainText: plainReturn) }
             return true
         default:
             if !editing, let value = event.characters, !value.isEmpty,
@@ -299,6 +355,8 @@ final class ClipboardPanelController: NSObject, NSWindowDelegate {
     }
 
     func focusSearch() {
+        state.searchExpanded = true
+        panel.contentView?.layoutSubtreeIfNeeded()
         guard let searchField else { return }
         panel.makeFirstResponder(searchField)
     }

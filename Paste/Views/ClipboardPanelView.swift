@@ -4,6 +4,7 @@ struct ClipboardPanelView: View {
     @ObservedObject var state: AppState
     let openSettings: () -> Void
     let close: () -> Void
+    let focusSearch: () -> Void
     let searchReady: (NSSearchField) -> Void
 
     var body: some View {
@@ -64,9 +65,13 @@ struct ClipboardPanelView: View {
     private func toolbar(compact: Bool) -> some View {
                 ZStack {
                     HStack(spacing: 10) {
+                        Button(action: focusSearch) { Image(systemName: "magnifyingglass") }
+                            .help("搜索 · ⌘F").accessibilityLabel("搜索")
+                            .opacity(searching ? 0 : 1).frame(width: searching ? 0 : 20).clipped()
                         SearchField(text: $state.query, onReady: searchReady)
-                            .frame(width: compact ? 116 : 180, height: 25)
-                        if compact {
+                            .frame(width: searching ? (compact ? 180 : 360) : 0, height: 25)
+                            .opacity(searching ? 1 : 0).clipped().allowsHitTesting(searching).accessibilityHidden(!searching)
+                        if compact || searching {
                             Menu(state.selectedPinboardID.flatMap { id in state.pinboards.first { $0.id == id }?.name } ?? (state.favoritesOnly ? "收藏" : "剪贴板")) {
                                 Button("剪贴板") { state.selectScope() }
                                 Button("收藏") { state.selectScope(favorites: true) }
@@ -84,7 +89,6 @@ struct ClipboardPanelView: View {
                                 }.background(HiddenNativeScrollIndicators().frame(width: 0, height: 0).accessibilityHidden(true))
                             }.frame(width: boardStripWidth, height: 30)
                             Button { state.boardEditor = Pinboard(name: "") } label: { Image(systemName: "plus") }.help("新建分类板 · ⇧⌘N")
-                            Button { state.textEditor = TextEditRequest() } label: { Image(systemName: "square.and.pencil") }.help("新建文本 · ⌘N")
                         }
                         Menu {
                             Section("类型") { ForEach(["全部", "文本", "链接", "图片", "文件"], id: \.self) { filter in
@@ -121,11 +125,30 @@ struct ClipboardPanelView: View {
                             if state.isPaused { Label("已暂停", systemImage: "pause.circle").foregroundStyle(.secondary) }
                         }
                         Spacer()
-                        Button(action: close) { Image(systemName: "xmark").font(.system(size: 11)).frame(width: 22, height: 28) }
-                            .help("关闭面板 · Esc").accessibilityLabel("关闭面板")
+                        Menu {
+                            Button("关于 Paste") { NSApp.orderFrontStandardAboutPanel(options: [:]) }
+                            Divider()
+                            Button("新文本项") { state.textEditor = TextEditRequest() }
+                            Button("设置…", action: openSettings)
+                            Button("使用指南…") { state.onShowGuide?() }
+                            Button("键盘快捷键…") { state.settingsSection = "键盘快捷键"; openSettings() }
+                            Divider()
+                            Menu("暂停 Paste") {
+                                Button(state.isPaused ? "恢复记录" : "暂停") { state.isPaused.toggle() }
+                                ForEach([15, 30, 60, 180, 480], id: \.self) { minutes in
+                                    Button(minutes < 60 ? "暂停 \(minutes) 分钟" : "暂停 \(minutes / 60) 小时") { state.pause(for: TimeInterval(minutes * 60)) }
+                                }
+                            }
+                            Divider()
+                            Button("隐藏面板", action: close)
+                            Button("退出 Paste") { NSApp.terminate(nil) }
+                        } label: { Image(systemName: "ellipsis").frame(width: 24, height: 28) }
+                        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().help("更多操作")
+                        .accessibilityLabel("更多操作")
                     }.allowsHitTesting(true)
                 }.buttonStyle(.borderless).font(.system(size: 11)).padding(.horizontal, 18).frame(height: 48)
     }
+    private var searching: Bool { state.searchExpanded || !state.query.isEmpty }
     private var boardStripWidth: CGFloat {
         let names = state.pinboards.reduce(0) { total, board in total + min(180, board.name.count * 11 + 32) }
         return min(440, CGFloat(164 + names))

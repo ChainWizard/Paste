@@ -41,10 +41,10 @@ final class PasteCoordinator {
     init(environment: any PasteEnvironment) { self.environment = environment }
     func cancel() { generation += 1 }
 
-    func paste(_ entry: ClipboardEntry, imageURL: URL, target: PasteTarget?, closePanel: () -> Void) async throws -> PasteOutcome {
+    func paste(_ entry: ClipboardEntry, imageURL: URL, target: PasteTarget?, plainText: Bool = false, closePanel: () -> Void) async throws -> PasteOutcome {
         generation += 1
         let request = generation
-        let payload = try await ClipboardPayload.prepare(entry, imageURL: imageURL)
+        let payload = try await ClipboardPayload.prepare(entry, imageURL: imageURL, plainText: plainText)
         guard request == generation, !Task.isCancelled else { return .cancelled }
         let version = try environment.write(payload)
         guard environment.isTrusted else { return .copied("已复制。启用辅助功能后可直接粘贴；现在可回原应用按 ⌘V。") }

@@ -14,9 +14,9 @@ enum NativeSettingsTest {
         await state.waitForPendingOperations()
         var failures: [String] = []
         func expect(_ valid: Bool, _ message: String) { if !valid { failures.append(message) } }
-        let window = NativeTestWindow(contentRect: NSRect(x: 0, y: 0, width: 780, height: 600), styleMask: [.titled], backing: .buffered, defer: false)
+        let window = NativeTestWindow(contentRect: NSRect(origin: .zero, size: SettingsView.size), styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
-        window.contentView = NSHostingView(rootView: SettingsView(state: state, section: "存储"))
+        window.contentView = NSHostingView(rootView: SettingsView(state: state, section: "通用"))
         window.center(); window.orderFront(nil)
         defer { window.close() }
         try await Task.sleep(for: .milliseconds(200))
@@ -41,6 +41,21 @@ enum NativeSettingsTest {
         restarted.removeExcludedApplication(excluded)
         let latest = AppState(directory: directory, observesClipboard: false, defaults: defaults, allowsSystemChanges: false)
         expect(latest.excludedApplications.isEmpty && restarted.entries == state.entries, "removing exclusion persists without changing history")
+        state.soundEffects = true; state.alwaysPlainText = true; state.linkPreviewsEnabled = true
+        state.ignoreConfidential = false; state.ignoreTransient = false
+        state.quickPasteModifier = .option
+        state.setBoardShortcut(KeyboardShortcut(keyCode: 124, modifiers: 4096, keyLabel: "→"), forward: true)
+        let now = Date()
+        state.pause(for: 900, now: now)
+        let paused = AppState(directory: directory, observesClipboard: false, defaults: defaults, allowsSystemChanges: false)
+        expect(paused.isPaused && paused.pauseUntil == now.addingTimeInterval(900), "timed pause survives relaunch")
+        paused.restorePauseTimer(now: now.addingTimeInterval(901))
+        expect(!paused.isPaused && paused.pauseUntil == nil, "expired timed pause resumes capture")
+        expect(paused.soundEffects && paused.alwaysPlainText && paused.linkPreviewsEnabled && !paused.canFetchLinkPreviews && !paused.ignoreConfidential && !paused.ignoreTransient && paused.quickPasteModifier == .option, "general privacy and modifier preferences persist")
+        expect(paused.nextBoardShortcut == state.nextBoardShortcut, "board shortcut preference persists")
+        state.pause(for: 60); state.isPaused = false
+        expect(state.pauseUntil == nil, "manual resume cancels timed pause")
+        await state.stopAndFlush(); await restarted.stopAndFlush(); await paused.stopAndFlush()
         return failures
     }
 }

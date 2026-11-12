@@ -30,6 +30,12 @@ enum NativeUITest {
         await state.waitForPendingOperations()
         for capture in captures { state.receive(ClipboardCapture(content: capture, source: source)) }
         await state.waitForPendingOperations()
+        if CommandLine.arguments.contains("--interactive-fixture") {
+            // Explicit desktop acceptance mode, still using the isolated fixture store.
+            controller.show(animated: false)
+            while !Task.isCancelled { try await Task.sleep(for: .seconds(1)) }
+            return
+        }
         var failures: [String] = []
         func expect(_ value: Bool, _ name: String) { if !value { failures.append(name) } }
         expect(state.entries.count == 5, "fixture capture")
@@ -150,8 +156,8 @@ enum NativeUITest {
             if let window = controller.previewWindow { try render(window, to: output.appendingPathComponent("preview-\(kind.rawValue).png")) }
         }
         state.previewID = nil
-        for (section, name) in [("通用", "settings-general"), ("隐私", "settings-privacy"), ("存储", "settings-storage"), ("外观", "settings-appearance"), ("键盘快捷键", "settings-keyboard")] {
-            let settings = NativeTestWindow(contentRect: NSRect(x: 0, y: 0, width: 780, height: 600), styleMask: [.titled], backing: .buffered, defer: false)
+        for (section, name) in [("通用", "settings-general"), ("隐私", "settings-privacy"), ("键盘快捷键", "settings-keyboard")] {
+            let settings = NativeTestWindow(contentRect: NSRect(origin: .zero, size: SettingsView.size), styleMask: [.titled], backing: .buffered, defer: false)
             settings.isReleasedWhenClosed = false
             settings.contentView = NSHostingView(rootView: SettingsView(state: state, section: section))
             settings.center(); settings.orderFront(nil)
@@ -225,7 +231,7 @@ enum NativeUITest {
         controller.hide(animated: false)
         failures += try await NativeSettingsTest.run()
         failures += try await checkPanelInteractions(output: output)
-        let report: [String: Any] = ["passed": failures.isEmpty, "failures": failures, "fixtureOnly": true, "checks": 77, "screens": NSScreen.screens.count, "accessibilityGranted": state.accessibilityGranted]
+        let report: [String: Any] = ["passed": failures.isEmpty, "failures": failures, "fixtureOnly": true, "checks": 90, "screens": NSScreen.screens.count, "accessibilityGranted": state.accessibilityGranted]
         let data = try JSONSerialization.data(withJSONObject: report, options: [.prettyPrinted, .sortedKeys])
         try data.write(to: output.appendingPathComponent("verification.json"))
         print(String(data: data, encoding: .utf8)!)
@@ -297,6 +303,32 @@ enum NativeUITest {
         expect(PanelGeometry.area(screen: dockScreen, visible: dockVisible, placement: .bottom) == dockScreen, "bottom ignores side and bottom Dock reservation")
         let backdrop = controller.panel.contentView?.subviews.first as? PanelBackdropView
         expect(backdrop?.blendingMode == .behindWindow && backdrop?.material == .underWindowBackground, "native backdrop samples behind window")
+        controller.handleOutsideClick(at: NSPoint(x: controller.panel.frame.midX, y: controller.panel.frame.midY), eventWindow: controller.panel)
+        expect(controller.panel.isVisible, "click inside panel preserves it")
+        state.boardEditor = Pinboard(name: "Fixture")
+        controller.handleOutsideClick(at: NSPoint(x: -100_000, y: -100_000))
+        expect(controller.panel.isVisible, "editing a board protects against outside dismissal")
+        state.boardEditor = nil
+        state.previewSelected(); try await Task.sleep(for: .milliseconds(100))
+        if let preview = controller.previewWindow {
+            controller.handleOutsideClick(at: NSPoint(x: preview.frame.midX, y: preview.frame.midY), eventWindow: preview)
+            expect(controller.panel.isVisible && preview.isVisible, "preview interaction preserves panel")
+        } else { failures.append("preview missing for outside click test") }
+        state.previewID = nil
+        controller.handleOutsideClick(at: NSPoint(x: -100_000, y: -100_000))
+        try await Task.sleep(for: .milliseconds(300))
+        expect(!controller.panel.isVisible && !controller.isMonitoringOutsideClicks, "outside click dismisses panel and stops monitoring")
+        controller.show(animated: false)
+        state.copyOnly = true; state.quickPasteModifier = .option; state.plainTextModifier = .shift
+        controller.focusSearch()
+        expect(state.searchExpanded, "search focus expands collapsed field")
+        let alternateQuick = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [.option, .shift], timestamp: 0, windowNumber: controller.panel.windowNumber, context: nil, characters: "!", charactersIgnoringModifiers: "!", isARepeat: false, keyCode: 18)!
+        expect(controller.handleKey(alternateQuick), "custom quick modifier with plain-text modifier routes from search")
+        for _ in 0..<200 { if !state.isCopying { break }; try await Task.sleep(for: .milliseconds(10)) }
+        expect(!controller.panel.isVisible && !state.searchExpanded && board.string(forType: .string) == state.entries.first?.text, "custom quick paste copies and collapses search")
+        state.quickPasteModifier = .command; state.copyOnly = false
+        controller.show(animated: false)
+        expect(!state.searchExpanded, "reopened panel keeps search collapsed")
         let copy = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0, windowNumber: controller.panel.windowNumber, context: nil, characters: "c", charactersIgnoringModifiers: "c", isARepeat: false, keyCode: 8)!
         let selectedText = state.selectedEntry!.text
         let handled = controller.handleKey(copy)

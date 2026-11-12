@@ -24,6 +24,7 @@ struct ClipboardCapture: Sendable {
     var content: CapturedContent
     var source: CaptureSource
     var date = Date()
+    var richTextData: Data?
 }
 
 struct ClipboardEntry: Identifiable, Codable, Equatable, Sendable {
@@ -36,6 +37,7 @@ struct ClipboardEntry: Identifiable, Codable, Equatable, Sendable {
     var isFavorite = false
     var pinboardIDs: [UUID]?
     var customTitle: String?
+    var richTextData: Data?
     var isProtected: Bool { isFavorite || !(pinboardIDs ?? []).isEmpty }
     var fingerprint: String
     var byteCount: Int

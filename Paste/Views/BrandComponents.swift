@@ -1,4 +1,5 @@
 import SwiftUI
+import LinkPresentation
 
 struct BrandIcon: View {
     var size: CGFloat = 80
@@ -88,4 +89,51 @@ struct PreferenceRow<Content: View>: View {
             content.labelsHidden().fixedSize()
         }.frame(maxWidth: .infinity)
     }
+}
+
+/// Requests are opt-in; cache is bounded and never shared with another device.
+@MainActor private enum LinkPreviewCache {
+    static let metadata: NSCache<NSString, LPLinkMetadata> = {
+        let cache = NSCache<NSString, LPLinkMetadata>(); cache.countLimit = 100; return cache
+    }()
+}
+
+struct LinkPreviewCard: View {
+    let text: String
+    @State private var metadata: LPLinkMetadata?
+    @State private var provider: LPMetadataProvider?
+    var body: some View {
+        Group {
+            if let metadata {
+                NativeLinkPreview(metadata: metadata).allowsHitTesting(false)
+            } else {
+                VStack(alignment: .leading, spacing: 12) {
+                    Image(systemName: "link").font(.system(size: 30, weight: .light)).foregroundStyle(.secondary)
+                    Text(URL(string: text)?.host ?? text).font(.system(size: 13, weight: .semibold)).lineLimit(2)
+                    Text(text).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(3)
+                    Spacer(minLength: 0)
+                }.padding(13).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            }
+        }.clipped()
+            .task(id: text) {
+                guard let url = URL(string: text), ["http", "https"].contains(url.scheme?.lowercased() ?? "") else { return }
+                if let cached = LinkPreviewCache.metadata.object(forKey: text as NSString) { metadata = cached; return }
+                let request = LPMetadataProvider(); request.timeout = 8
+                provider = request
+                if let result = try? await request.startFetchingMetadata(for: url), !Task.isCancelled {
+                    // Do not present video playback controls in clipboard cards.
+                    result.remoteVideoURL = nil; result.videoProvider = nil
+                    LinkPreviewCache.metadata.setObject(result, forKey: text as NSString)
+                    metadata = result
+                }
+                provider = nil
+            }
+            .onDisappear { provider?.cancel(); provider = nil }
+    }
+}
+
+private struct NativeLinkPreview: NSViewRepresentable {
+    let metadata: LPLinkMetadata
+    func makeNSView(context: Context) -> LPLinkView { LPLinkView(metadata: metadata) }
+    func updateNSView(_ view: LPLinkView, context: Context) { view.metadata = metadata }
 }

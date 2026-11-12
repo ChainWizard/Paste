@@ -63,7 +63,7 @@ struct ClipboardCardView: View {
         .contextMenu {
             Button("预览") { state.previewID = entry.id }
             Button("粘贴到原应用") { state.paste(entry) }
-            if entry.kind == .text || entry.kind == .link { Button("粘贴为纯文本") { state.paste(entry) } }
+            if entry.kind == .text || entry.kind == .link { Button("粘贴为纯文本") { state.paste(entry, plainText: true) } }
             Button("复制") { state.copy(entry) }
             Button(entry.isFavorite ? "取消收藏" : "收藏") { state.toggleFavorite(entry) }
             Menu("固定到分类板") {
@@ -103,12 +103,16 @@ struct ClipboardCardView: View {
             Text(String(entry.text.prefix(500))).font(.system(size: 12)).lineSpacing(3)
                 .foregroundStyle(.primary).lineLimit(8).frame(maxWidth: .infinity, alignment: .topLeading).padding(13)
         case .link:
+            if state.canFetchLinkPreviews {
+                LinkPreviewCard(text: entry.text)
+            } else {
             VStack(alignment: .leading, spacing: 12) {
                 HStack { Image(systemName: "link").font(.system(size: 25, weight: .light)); Spacer(); Text("WEB").font(.system(size: 9, weight: .semibold)).tracking(2) }
                     .foregroundStyle(tint).padding(10).background(tint.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
                 Text(entry.title).font(.system(size: 13, weight: .semibold)).lineLimit(2)
                 Text(String(entry.text.prefix(300))).font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(2)
             }.padding(12)
+            }
         case .files:
             VStack(alignment: .leading, spacing: 10) {
                 Image(systemName: entry.filePaths.count > 1 ? "doc.on.doc.fill" : "doc.fill")

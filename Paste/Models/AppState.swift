@@ -10,7 +10,26 @@ enum PanelPlacement: String, CaseIterable {
 
 @MainActor
 final class AppState: ObservableObject {
-    @Published var isPaused = false { didSet { defaults.set(isPaused, forKey: "capturePaused"); monitor?.setPaused(isPaused) } }
+    @Published var isPaused = false {
+        didSet {
+            pauseTimer?.invalidate(); pauseTimer = nil; pauseUntil = nil
+            defaults.set(isPaused, forKey: "capturePaused"); monitor?.setPaused(isPaused)
+        }
+    }
+    @Published private(set) var pauseUntil: Date? { didSet { defaults.set(pauseUntil, forKey: "pauseUntil") } }
+    private var pauseTimer: Timer?
+    @Published var settingsSection = "通用"
+    @Published var linkPreviewsEnabled: Bool { didSet { defaults.set(linkPreviewsEnabled, forKey: "linkPreviewsEnabled") } }
+    var canFetchLinkPreviews: Bool { linkPreviewsEnabled && allowsSystemChanges }
+    @Published var soundEffects: Bool { didSet { defaults.set(soundEffects, forKey: "soundEffects") } }
+    @Published var alwaysPlainText: Bool { didSet { defaults.set(alwaysPlainText, forKey: "alwaysPlainText") } }
+    @Published var ignoreConfidential: Bool { didSet { defaults.set(ignoreConfidential, forKey: "ignoreConfidential"); monitor?.ignoreConfidential = ignoreConfidential } }
+    @Published var ignoreTransient: Bool { didSet { defaults.set(ignoreTransient, forKey: "ignoreTransient"); monitor?.ignoreTransient = ignoreTransient } }
+    @Published var quickPasteModifier: PasteModifier { didSet { defaults.set(quickPasteModifier.rawValue, forKey: "quickPasteModifier") } }
+    @Published var plainTextModifier: PasteModifier { didSet { defaults.set(plainTextModifier.rawValue, forKey: "plainTextModifier") } }
+    @Published private(set) var nextBoardShortcut: KeyboardShortcut
+    @Published private(set) var previousBoardShortcut: KeyboardShortcut
+    @Published var searchExpanded = false
     @Published var query = "" { didSet { refreshSearch(debounce: true) } }
     @Published var favoritesOnly = false { didSet { refreshSearch() } }
     @Published private(set) var pinboards: [Pinboard] = []
@@ -43,6 +62,7 @@ final class AppState: ObservableObject {
     @Published var shortcutError: String?
     @Published private(set) var accessibilityGranted = AXIsProcessTrusted()
     @Published var pasteTarget: PasteTarget?
+    var onShowGuide: (() -> Void)?
     var onHideForPaste: (() -> Void)?
     var onPasteFeedback: ((PasteOutcome) -> Void)?
     private var globalHotKey: GlobalHotKey?
@@ -86,6 +106,16 @@ final class AppState: ObservableObject {
         loginItem = LoginItemController(readOnly: !allowsSystemChanges)
         self.defaults = defaults
         self.observesClipboard = observesClipboard
+        linkPreviewsEnabled = defaults.bool(forKey: "linkPreviewsEnabled")
+        soundEffects = defaults.object(forKey: "soundEffects") as? Bool ?? false
+        alwaysPlainText = defaults.object(forKey: "alwaysPlainText") as? Bool ?? false
+        ignoreConfidential = defaults.object(forKey: "ignoreConfidential") as? Bool ?? true
+        ignoreTransient = defaults.object(forKey: "ignoreTransient") as? Bool ?? true
+        quickPasteModifier = PasteModifier(rawValue: defaults.string(forKey: "quickPasteModifier") ?? "") ?? .command
+        plainTextModifier = PasteModifier(rawValue: defaults.string(forKey: "plainTextModifier") ?? "") ?? .shift
+        nextBoardShortcut = Self.savedShortcut(defaults, key: "nextBoardShortcut", fallback: .nextBoard)
+        previousBoardShortcut = Self.savedShortcut(defaults, key: "previousBoardShortcut", fallback: .previousBoard)
+        pauseUntil = defaults.object(forKey: "pauseUntil") as? Date
         copyOnly = defaults.bool(forKey: "copyOnly")
         isPaused = defaults.bool(forKey: "capturePaused")
         if let data = defaults.data(forKey: "excludedApplications"),
@@ -99,6 +129,42 @@ final class AppState: ObservableObject {
         appearance = defaults.string(forKey: "appearance") ?? "system"
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         repository = HistoryRepository(directory: directory ?? support.appendingPathComponent("Paste", isDirectory: true))
+    }
+
+    private static func savedShortcut(_ defaults: UserDefaults, key: String, fallback: KeyboardShortcut) -> KeyboardShortcut {
+        guard let data = defaults.data(forKey: key), let value = try? JSONDecoder().decode(KeyboardShortcut.self, from: data), value.isValid else { return fallback }
+        return value
+    }
+    func setBoardShortcut(_ value: KeyboardShortcut, forward: Bool) {
+        guard value.isValid, value != shortcut, value != (forward ? previousBoardShortcut : nextBoardShortcut) else {
+            settingsMessage = "这个快捷键无效或已被占用。"; return
+        }
+        if forward { nextBoardShortcut = value } else { previousBoardShortcut = value }
+        defaults.set(try? JSONEncoder().encode(value), forKey: forward ? "nextBoardShortcut" : "previousBoardShortcut")
+        settingsMessage = nil
+    }
+    func resetPanelShortcuts() {
+        nextBoardShortcut = .nextBoard; previousBoardShortcut = .previousBoard
+        defaults.removeObject(forKey: "nextBoardShortcut"); defaults.removeObject(forKey: "previousBoardShortcut")
+        quickPasteModifier = .command; plainTextModifier = .shift
+        setShortcut(.standard)
+    }
+    func pause(for duration: TimeInterval, now: Date = .now) {
+        isPaused = true
+        pauseUntil = now.addingTimeInterval(duration)
+        restorePauseTimer(now: now)
+    }
+    func restorePauseTimer(now: Date = .now) {
+        pauseTimer?.invalidate(); pauseTimer = nil
+        guard isPaused, let until = pauseUntil else { return }
+        guard until > now else { isPaused = false; return }
+        let timer = Timer(timeInterval: until.timeIntervalSince(now), repeats: false) { [weak self] _ in
+            Task { @MainActor in self?.restorePauseTimer() }
+        }
+        RunLoop.main.add(timer, forMode: .common); pauseTimer = timer
+    }
+    private func playFeedback() {
+        if soundEffects && allowsSystemChanges { NSSound(named: "Pop")?.play() }
     }
 
     var selectedEntry: ClipboardEntry? { filteredEntries.first { $0.id == selectedID } }
@@ -166,6 +232,7 @@ final class AppState: ObservableObject {
     func previewSelected() { previewID = selectedEntry?.id }
 
     func start() {
+        restorePauseTimer()
         stopped = false
         submit({ [repository, policy] in try await repository.load(policy: policy) }, onSuccess: { [self] in
             if visibleOrder != nil { beginBrowsing() }
@@ -180,6 +247,8 @@ final class AppState: ObservableObject {
         monitor?.stop()
         cleanupTimer?.invalidate()
         let monitor = ClipboardMonitor(onCapture: { [weak self] in self?.receive($0) }, onError: { [weak self] in self?.message = $0 })
+        monitor.ignoreConfidential = ignoreConfidential
+        monitor.ignoreTransient = ignoreTransient
         monitor.excludedBundleIDs = Set(excludedApplications.map(\.bundleID))
         monitor.setPaused(isPaused)
         monitor.start()
@@ -385,16 +454,17 @@ final class AppState: ObservableObject {
         }
     }
 
-    func copy(_ entry: ClipboardEntry, onSuccess: (() -> Void)? = nil) {
+    func copy(_ entry: ClipboardEntry, plainText: Bool = false, onSuccess: (() -> Void)? = nil) {
         guard !isCopying else { return }
         isCopying = true
         Task { [weak self] in
             guard let self else { return }
             defer { self.isCopying = false }
             do {
-                let payload = try await ClipboardPayload.prepare(entry, imageURL: self.repository.imageURL(for: entry.id))
+                let payload = try await ClipboardPayload.prepare(entry, imageURL: self.repository.imageURL(for: entry.id), plainText: plainText || self.alwaysPlainText)
                 try payload.write(to: self.copyPasteboard)
                 self.monitor?.discardCurrentChange()
+                self.playFeedback()
                 self.message = "已复制，可回到原应用按 ⌘V 粘贴。"
                 onSuccess?()
             } catch { self.message = error.localizedDescription }
@@ -440,10 +510,10 @@ final class AppState: ObservableObject {
     }
     func cancelPendingPaste() { pasteCoordinator.cancel() }
 
-    func paste(_ entry: ClipboardEntry) {
+    func paste(_ entry: ClipboardEntry, plainText: Bool = false) {
         guard !isCopying, !isSearching else { return }
         if copyOnly {
-            copy(entry, onSuccess: { [weak self] in self?.onHideForPaste?() })
+            copy(entry, plainText: plainText, onSuccess: { [weak self] in self?.onHideForPaste?() })
             return
         }
         refreshAccessibility()
@@ -453,8 +523,9 @@ final class AppState: ObservableObject {
             guard let self else { return }
             defer { self.isCopying = false }
             do {
-                let result = try await self.pasteCoordinator.paste(entry, imageURL: self.repository.imageURL(for: entry.id), target: target,
+                let result = try await self.pasteCoordinator.paste(entry, imageURL: self.repository.imageURL(for: entry.id), target: target, plainText: plainText || self.alwaysPlainText,
                                                                   closePanel: { [weak self] in self?.onHideForPaste?() })
+                if result != .cancelled { self.playFeedback() }
                 if let message = result.message { self.message = message }
                 self.onPasteFeedback?(result)
             } catch { self.message = error.localizedDescription; self.onPasteFeedback?(.copied(error.localizedDescription)) }
@@ -464,6 +535,7 @@ final class AppState: ObservableObject {
     var pendingTransactions: [Task<HistorySnapshot, Error>] { Array(writes.values) }
 
     func stopCapture() {
+        pauseTimer?.invalidate(); pauseTimer = nil
         stopped = true
         searchTask?.cancel(); indexingTask?.cancel()
         monitor?.stop()

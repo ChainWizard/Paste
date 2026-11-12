@@ -93,6 +93,13 @@ actor HistoryRepository {
                                    byteCount: result.original.count + result.thumbnail.count,
                                    pixelWidth: result.width, pixelHeight: result.height)
         }
+        if [.text, .link].contains(entry.kind), let rtf = capture.richTextData {
+            guard rtf.count <= 1_048_576 else { throw HistoryFailure.contentTooLarge }
+            entry.richTextData = rtf
+            entry.byteCount += rtf.count
+            var content = Data(entry.text.utf8); content.append(0); content.append(rtf)
+            entry.fingerprint = ClipboardEntry.digest(kind: entry.kind, data: content)
+        }
         var next = entries
         if let index = next.firstIndex(where: { $0.fingerprint == entry.fingerprint }) {
             var existing = next.remove(at: index)
@@ -198,6 +205,7 @@ actor HistoryRepository {
         let data = Data(text.utf8)
         guard !text.isEmpty, data.count <= 1_048_576 else { throw HistoryFailure.contentTooLarge }
         var next = entries
+        next[index].richTextData = nil
         next[index].text = text
         next[index].kind = ClipboardEntry.textKind(text)
         next[index].byteCount = data.count
