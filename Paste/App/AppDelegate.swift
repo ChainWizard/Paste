@@ -37,6 +37,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         panelController = ClipboardPanelController(state: state, openSettings: { [weak self] in
             self?.showSettings()
         })
+        state.onShowAbout = { [weak self] in self?.showAbout() }
         state.onShowGuide = { [weak self] in self?.showOnboarding() }
         installStatusItem()
         let isTesting = CommandLine.arguments.contains(where: { ["--smoke-test", "--pipeline-smoke-test", "--ui-smoke-test", "--performance-test"].contains($0) })
@@ -96,13 +97,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         panelController.hide(animated: false)
         if onboardingWindow == nil {
             let flow = OnboardingFlow(state: state, finish: { [weak self] in self?.completeOnboarding() })
-            let window = utilityWindow(contentRect: NSRect(x: 0, y: 0, width: 640, height: 660),
+            let window = utilityWindow(contentRect: NSRect(origin: .zero, size: OnboardingView.size),
                                   styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
             window.title = "欢迎使用 Paste"
             window.titleVisibility = .hidden
             window.titlebarAppearsTransparent = true
             window.isReleasedWhenClosed = false
-            window.contentView = NSHostingView(rootView: OnboardingView(state: state, flow: flow))
+            let hosting = NSHostingView(rootView: OnboardingView(state: state, flow: flow))
+            hosting.safeAreaRegions = []
+            window.contentView = hosting
             window.center()
             onboardingFlow = flow; onboardingWindow = window
         }
@@ -129,7 +132,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let menu = NSMenu()
         let applicationItem = NSMenuItem()
         let applicationMenu = NSMenu()
-        applicationMenu.addItem(withTitle: "关于 Paste", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+        applicationMenu.addItem(withTitle: "关于 Paste", action: #selector(showAbout), keyEquivalent: "").target = self
         applicationMenu.addItem(.separator())
         let newText = applicationMenu.addItem(withTitle: "新文本项", action: #selector(newTextItem), keyEquivalent: "n")
         newText.target = self
@@ -158,7 +161,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         item.button?.image = image
         item.button?.toolTip = "Paste"
         let menu = NSMenu()
-        menu.addItem(withTitle: "关于 Paste", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+        menu.addItem(withTitle: "关于 Paste", action: #selector(showAbout), keyEquivalent: "").target = self
         menu.addItem(.separator())
         let newText = menu.addItem(withTitle: "新文本项", action: #selector(newTextItem), keyEquivalent: "n")
         newText.target = self
@@ -181,10 +184,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guide.target = self
         menu.addItem(.separator())
         menu.addItem(withTitle: "退出 Paste", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        for (title, symbol) in [("关于 Paste", "info.circle"), ("新文本项", "square.and.pencil"), ("打开剪贴板", "clipboard"), ("暂停 Paste", "pause.circle"), ("设置…", "gearshape"), ("使用指南…", "questionmark.circle"), ("退出 Paste", "xmark.square")] {
+            menu.item(withTitle: title)?.image = NSImage(systemSymbolName: symbol, accessibilityDescription: title)
+        }
         item.menu = menu
         statusItem = item
     }
 
+    @objc private func showAbout() {
+        let commit = Bundle.main.object(forInfoDictionaryKey: "PasteBuildCommit") as? String ?? "开发构建"
+        let date = Bundle.main.object(forInfoDictionaryKey: "PasteBuildDate") as? String ?? ""
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+        NSApp.orderFrontStandardAboutPanel(options: [.applicationVersion: version, .version: commit,
+            .credits: NSAttributedString(string: "本地版 · \(date)\n\(Bundle.main.bundleURL.path)", attributes: [.font: NSFont.systemFont(ofSize: 11)])])
+    }
     @objc private func newTextItem() { panelController.show(); state.textEditor = TextEditRequest() }
     @objc private func pauseTemporarily(_ sender: NSMenuItem) { state.pause(for: TimeInterval(sender.tag * 60)) }
     @objc private func openPanel() { panelController.show() }
@@ -199,7 +212,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             window.titleVisibility = .hidden
             window.titlebarAppearsTransparent = true
             window.isReleasedWhenClosed = false
-            window.contentView = NSHostingView(rootView: SettingsView(state: state))
+            let hosting = NSHostingView(rootView: SettingsView(state: state))
+            hosting.safeAreaRegions = []
+            window.contentView = hosting
             window.center()
             settingsWindow = window
         }

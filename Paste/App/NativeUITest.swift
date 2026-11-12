@@ -28,7 +28,15 @@ enum NativeUITest {
         ]
         state.start()
         await state.waitForPendingOperations()
-        for capture in captures { state.receive(ClipboardCapture(content: capture, source: source)) }
+        let fixtureSources = [source, CaptureSource(name: "访达", bundleID: "com.apple.finder"), CaptureSource(name: "访达", bundleID: "com.apple.finder"), CaptureSource(name: "Safari", bundleID: "com.apple.Safari"), CaptureSource(name: "Code", bundleID: "com.microsoft.VSCode")]
+        for (index, capture) in captures.enumerated() {
+            var sample = ClipboardCapture(content: capture, source: fixtureSources[index])
+            if index == 4, case .text(let text) = capture {
+                let rich = NSAttributedString(string: text, attributes: [.font: NSFont.monospacedSystemFont(ofSize: 12, weight: .regular), .foregroundColor: NSColor(white: 0.85, alpha: 1), .backgroundColor: NSColor(white: 0.10, alpha: 1)])
+                sample.richTextData = try rich.data(from: NSRange(location: 0, length: rich.length), documentAttributes: [.documentType: NSAttributedString.DocumentType.rtf, .backgroundColor: NSColor(white: 0.10, alpha: 1)])
+            }
+            state.receive(sample)
+        }
         await state.waitForPendingOperations()
         if CommandLine.arguments.contains("--interactive-fixture") {
             // Explicit desktop acceptance mode, still using the isolated fixture store.
@@ -73,9 +81,15 @@ enum NativeUITest {
         defer { NSApp.appearance = originalAppearance }
         for (name, appearance, width) in [("panel-light", NSAppearance.Name.aqua, 1100.0), ("panel-dark", .darkAqua, 1100.0), ("panel-compact", .aqua, 640.0), ("panel-narrow", .aqua, 420.0)] {
             NSApp.appearance = NSAppearance(named: appearance)
-            panel.setFrame(NSRect(x: originalFrame.minX, y: originalFrame.minY, width: width, height: 350), display: true)
+            panel.setFrame(NSRect(x: originalFrame.minX, y: originalFrame.minY, width: width, height: 332), display: true)
             try await Task.sleep(for: .milliseconds(250))
             try render(panel, to: output.appendingPathComponent("\(name).png"))
+            if name == "panel-light" {
+                state.searchExpanded = true; state.searchFocused = true
+                try await Task.sleep(for: .milliseconds(100))
+                try render(panel, to: output.appendingPathComponent("panel-search-expanded.png"))
+                state.searchExpanded = false; state.searchFocused = false
+            }
             expect(panel.contentView?.bounds.width == CGFloat(width), "\(name) frame")
         }
         let boardFixture = Pinboard(name: "常用片段", color: "purple")
@@ -99,7 +113,7 @@ enum NativeUITest {
         let dropped = state.acceptCardDrop([NSItemProvider(object: newText.id.uuidString as NSString)], to: boardFixture, before: fixtureEntry.id)
         try await Task.sleep(for: .milliseconds(200)); await state.waitForPendingOperations()
         expect(dropped && state.filteredEntries.first?.id == newText.id, "drop reorders pinned cards")
-        panel.setFrame(NSRect(x: originalFrame.minX, y: originalFrame.minY, width: 1100, height: 350), display: true)
+        panel.setFrame(NSRect(x: originalFrame.minX, y: originalFrame.minY, width: 1100, height: 332), display: true)
         try await Task.sleep(for: .milliseconds(150))
         try render(panel, to: output.appendingPathComponent("panel-pinboard.png"))
         state.sourceFilter = "not-an-app"
@@ -187,11 +201,13 @@ enum NativeUITest {
         expect(didFinishGuide, "final onboarding action completes the flow")
         for step in OnboardingFlow.Step.allCases {
             flow.step = step
-            let guide = NativeTestWindow(contentRect: NSRect(x: 0, y: 0, width: 640, height: 660), styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
+            let guide = NativeTestWindow(contentRect: NSRect(origin: .zero, size: OnboardingView.size), styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
             guide.isReleasedWhenClosed = false
             guide.titleVisibility = .hidden
             guide.titlebarAppearsTransparent = true
-            guide.contentView = NSHostingView(rootView: OnboardingView(state: state, flow: flow))
+            let guideContent = NSHostingView(rootView: OnboardingView(state: state, flow: flow))
+            guideContent.safeAreaRegions = []
+            guide.contentView = guideContent
             guide.center(); guide.orderFront(nil)
             try await Task.sleep(for: .milliseconds(200))
             try render(guide, to: output.appendingPathComponent("onboarding-\(step.rawValue + 1).png"))
@@ -231,7 +247,7 @@ enum NativeUITest {
         controller.hide(animated: false)
         failures += try await NativeSettingsTest.run()
         failures += try await checkPanelInteractions(output: output)
-        let report: [String: Any] = ["passed": failures.isEmpty, "failures": failures, "fixtureOnly": true, "checks": 90, "screens": NSScreen.screens.count, "accessibilityGranted": state.accessibilityGranted]
+        let report: [String: Any] = ["passed": failures.isEmpty, "failures": failures, "fixtureOnly": true, "checks": 92, "screens": NSScreen.screens.count, "accessibilityGranted": state.accessibilityGranted]
         let data = try JSONSerialization.data(withJSONObject: report, options: [.prettyPrinted, .sortedKeys])
         try data.write(to: output.appendingPathComponent("verification.json"))
         print(String(data: data, encoding: .utf8)!)
@@ -257,7 +273,7 @@ enum NativeUITest {
         func expect(_ valid: Bool, _ message: String) { if !valid { failures.append(message) } }
         expect(state.panelPlacement == .bottom, "panel defaults to bottom")
         let area = NSRect(x: -1600, y: 200, width: 1600, height: 900)
-        expect(PanelGeometry.frame(in: area, placement: .bottom) == NSRect(x: -1600, y: 200, width: 1600, height: 350), "bottom geometry fills offset display")
+        expect(PanelGeometry.frame(in: area, placement: .bottom) == NSRect(x: -1600, y: 200, width: 1600, height: 332), "bottom geometry fills offset display")
         let compact = NSRect(x: 0, y: -250, width: 300, height: 240)
         expect(PanelGeometry.frame(in: compact, placement: .top) == compact, "top geometry fits short display")
         state.start(); await state.waitForPendingOperations()
@@ -304,7 +320,7 @@ enum NativeUITest {
         let backdrop = controller.panel.contentView?.subviews.first as? PanelBackdropView
         if #available(macOS 26.0, *) {
             let glass = backdrop?.effectView as? NSGlassEffectView
-            expect(glass?.style == .clear && glass?.contentView != nil && glass?.cornerRadius == 18,
+            expect(glass?.style == .regular && glass?.contentView != nil && glass?.cornerRadius == 18,
                    "native Liquid Glass contains panel content")
         } else {
             let blur = backdrop?.effectView as? NSVisualEffectView
@@ -452,6 +468,17 @@ enum NativeUITest {
         view.cacheDisplay(in: view.bounds, to: bitmap)
         guard let png = bitmap.representation(using: .png, properties: [:]) else { throw CocoaError(.fileWriteUnknown) }
         try png.write(to: url)
+        // Glass is composited by WindowServer; cacheDisplay may omit its hosted descendants.
+        // Save a separate, explicitly named content-only layout image rather than fabricate glass.
+        if #available(macOS 26.0, *),
+           let surface = view.subviews.first as? PanelBackdropView,
+           let glass = surface.effectView as? NSGlassEffectView, let content = glass.contentView,
+           let layout = content.bitmapImageRepForCachingDisplay(in: content.bounds) {
+            content.cacheDisplay(in: content.bounds, to: layout)
+            if let data = layout.representation(using: .png, properties: [:]) {
+                try data.write(to: url.deletingPathExtension().appendingPathExtension("content.png"))
+            }
+        }
     }
 }
 

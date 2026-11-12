@@ -29,10 +29,10 @@ struct ContentPreviewView: View {
                 Group {
                     switch entry.kind {
                     case .text, .link:
-                        SelectableTextView(text: entry.text)
+                        SelectableTextView(text: entry.text, richTextData: entry.richTextData)
                     case .image:
                         ZStack {
-                            Color(nsColor: .textBackgroundColor)
+                            TransparencyGrid()
                             if loading { ProgressView() }
                             else if let image { Image(nsImage: image).resizable().scaledToFit().padding(16) }
                             else { Text(error ?? "图片无法显示").foregroundStyle(.secondary) }
@@ -42,8 +42,7 @@ struct ContentPreviewView: View {
                             LazyVStack(alignment: .leading, spacing: 0) {
                                 ForEach(Array(entry.filePaths.enumerated()), id: \.offset) { _, path in
                                     HStack(alignment: .top, spacing: 12) {
-                                        Image(systemName: missingFiles.contains(path) ? "exclamationmark.triangle" : "doc")
-                                            .font(.title2).foregroundStyle(.secondary).frame(width: 30)
+                                        Image(nsImage: NSWorkspace.shared.icon(forFile: path)).resizable().scaledToFit().frame(width: 32, height: 32)
                                         VStack(alignment: .leading, spacing: 5) {
                                             Text(URL(fileURLWithPath: path).lastPathComponent).font(.system(size: 13, weight: .medium))
                                             Text(path).font(.system(size: 11)).foregroundStyle(.secondary).textSelection(.enabled)
@@ -83,7 +82,7 @@ struct ContentPreviewView: View {
         switch entry.kind {
         case .image: "\(entry.pixelWidth ?? 0) × \(entry.pixelHeight ?? 0) · \(ByteCountFormatter.string(fromByteCount: Int64(entry.byteCount), countStyle: .file))"
         case .files: "\(entry.filePaths.count) 个文件 · 仅保存引用"
-        case .text, .link: "纯文本 · \(entry.byteCount.formatted()) 字节"
+        case .text, .link: "\(entry.richTextData == nil ? "纯文本" : "富文本") · \(entry.text.count) 个字符"
         }
     }
 
@@ -117,6 +116,9 @@ struct ContentPreviewView: View {
 /// Native text selection and find, without laying out a megabyte-long SwiftUI Text.
 struct SelectableTextView: NSViewRepresentable {
     let text: String
+    var richTextData: Data? = nil
+    func makeCoordinator() -> Coordinator { Coordinator() }
+    final class Coordinator { var text: String?; var richTextData: Data? }
     func makeNSView(context: Context) -> NSScrollView {
         let scroll = NSScrollView()
         scroll.hasVerticalScroller = true
@@ -140,8 +142,18 @@ struct SelectableTextView: NSViewRepresentable {
         return scroll
     }
     func updateNSView(_ scroll: NSScrollView, context: Context) {
-        guard let view = scroll.documentView as? NSTextView, view.string != text else { return }
-        view.string = text
+        guard let view = scroll.documentView as? NSTextView,
+              context.coordinator.text != text || context.coordinator.richTextData != richTextData else { return }
+        context.coordinator.text = text; context.coordinator.richTextData = richTextData
+        var attributes: NSDictionary?
+        if let data = richTextData, let value = try? NSAttributedString(data: data, options: [.documentType: NSAttributedString.DocumentType.rtf], documentAttributes: &attributes) {
+            view.isRichText = true
+            view.textStorage?.setAttributedString(value)
+            view.backgroundColor = attributes?[NSAttributedString.DocumentAttributeKey.backgroundColor] as? NSColor ?? .textBackgroundColor
+        } else {
+            view.isRichText = false; view.string = text
+            view.font = .systemFont(ofSize: 14); view.textColor = .textColor; view.backgroundColor = .textBackgroundColor
+        }
         view.scrollToBeginningOfDocument(nil)
     }
 }

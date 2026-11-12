@@ -72,10 +72,11 @@ struct LoginItemSettingsView: View {
     @ObservedObject var controller: LoginItemController
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            PreferenceRow(title: "登录 Mac 时启动") {
-                Toggle("登录 Mac 时启动", isOn: Binding(get: { controller.status.isRequested }, set: { controller.setEnabled($0) }))
-                    .toggleStyle(.switch).disabled(controller.isChanging)
+            PreferenceRow(title: "登录时打开") {
+                Toggle("登录时打开", isOn: Binding(get: { controller.status.isRequested }, set: { controller.setEnabled($0) }))
+                    .toggleStyle(.switch).controlSize(.mini).disabled(controller.isChanging)
             }
+            if controller.status == .requiresApproval || controller.status == .unavailable || controller.isChanging {
             HStack {
                 Text(controller.status.description).font(.footnote).foregroundStyle(.secondary)
                 if controller.isChanging { ProgressView().controlSize(.mini) }
@@ -83,6 +84,7 @@ struct LoginItemSettingsView: View {
                 if controller.status == .requiresApproval || controller.status == .unavailable {
                     Button("系统设置") { controller.openSettings() }.controlSize(.small)
                 }
+            }
             }
             if let error = controller.errorMessage { Text(error).font(.footnote).foregroundStyle(.orange) }
         }.onAppear { controller.refresh() }

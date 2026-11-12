@@ -18,6 +18,9 @@ final class AppState: ObservableObject {
     }
     @Published private(set) var pauseUntil: Date? { didSet { defaults.set(pauseUntil, forKey: "pauseUntil") } }
     private var pauseTimer: Timer?
+    @Published private(set) var shortcutEnabled: Bool
+    @Published private(set) var nextBoardShortcutEnabled: Bool
+    @Published private(set) var previousBoardShortcutEnabled: Bool
     @Published var settingsSection = "通用"
     @Published var linkPreviewsEnabled: Bool { didSet { defaults.set(linkPreviewsEnabled, forKey: "linkPreviewsEnabled") } }
     var canFetchLinkPreviews: Bool { linkPreviewsEnabled && allowsSystemChanges }
@@ -30,6 +33,8 @@ final class AppState: ObservableObject {
     @Published private(set) var nextBoardShortcut: KeyboardShortcut
     @Published private(set) var previousBoardShortcut: KeyboardShortcut
     @Published var searchExpanded = false
+    @Published var searchFocused = false
+    @Published var showQuickNumbers = false
     @Published var query = "" { didSet { refreshSearch(debounce: true) } }
     @Published var favoritesOnly = false { didSet { refreshSearch() } }
     @Published private(set) var pinboards: [Pinboard] = []
@@ -62,6 +67,7 @@ final class AppState: ObservableObject {
     @Published var shortcutError: String?
     @Published private(set) var accessibilityGranted = AXIsProcessTrusted()
     @Published var pasteTarget: PasteTarget?
+    var onShowAbout: (() -> Void)?
     var onShowGuide: (() -> Void)?
     var onHideForPaste: (() -> Void)?
     var onPasteFeedback: ((PasteOutcome) -> Void)?
@@ -106,6 +112,9 @@ final class AppState: ObservableObject {
         loginItem = LoginItemController(readOnly: !allowsSystemChanges)
         self.defaults = defaults
         self.observesClipboard = observesClipboard
+        shortcutEnabled = defaults.object(forKey: "shortcutEnabled") as? Bool ?? true
+        nextBoardShortcutEnabled = defaults.object(forKey: "nextBoardShortcutEnabled") as? Bool ?? true
+        previousBoardShortcutEnabled = defaults.object(forKey: "previousBoardShortcutEnabled") as? Bool ?? true
         linkPreviewsEnabled = defaults.bool(forKey: "linkPreviewsEnabled")
         soundEffects = defaults.object(forKey: "soundEffects") as? Bool ?? false
         alwaysPlainText = defaults.object(forKey: "alwaysPlainText") as? Bool ?? false
@@ -139,11 +148,23 @@ final class AppState: ObservableObject {
         guard value.isValid, value != shortcut, value != (forward ? previousBoardShortcut : nextBoardShortcut) else {
             settingsMessage = "这个快捷键无效或已被占用。"; return
         }
-        if forward { nextBoardShortcut = value } else { previousBoardShortcut = value }
+        if forward { nextBoardShortcut = value; nextBoardShortcutEnabled = true }
+        else { previousBoardShortcut = value; previousBoardShortcutEnabled = true }
+        defaults.set(true, forKey: forward ? "nextBoardShortcutEnabled" : "previousBoardShortcutEnabled")
         defaults.set(try? JSONEncoder().encode(value), forKey: forward ? "nextBoardShortcut" : "previousBoardShortcut")
         settingsMessage = nil
     }
+    func clearShortcut() {
+        globalHotKey?.suspend(); shortcutRegistered = false; shortcutEnabled = false; shortcutError = nil
+        defaults.set(false, forKey: "shortcutEnabled")
+    }
+    func clearBoardShortcut(forward: Bool) {
+        if forward { nextBoardShortcutEnabled = false } else { previousBoardShortcutEnabled = false }
+        defaults.set(false, forKey: forward ? "nextBoardShortcutEnabled" : "previousBoardShortcutEnabled")
+    }
     func resetPanelShortcuts() {
+        nextBoardShortcutEnabled = true; previousBoardShortcutEnabled = true
+        defaults.removeObject(forKey: "nextBoardShortcutEnabled"); defaults.removeObject(forKey: "previousBoardShortcutEnabled")
         nextBoardShortcut = .nextBoard; previousBoardShortcut = .previousBoard
         defaults.removeObject(forKey: "nextBoardShortcut"); defaults.removeObject(forKey: "previousBoardShortcut")
         quickPasteModifier = .command; plainTextModifier = .shift
@@ -474,6 +495,7 @@ final class AppState: ObservableObject {
     func installGlobalShortcut(action: @escaping () -> Void) {
         do {
             globalHotKey = try GlobalHotKey(action: action)
+            guard shortcutEnabled else { return }
             try globalHotKey?.replace(with: shortcut)
             shortcutRegistered = true; shortcutError = nil
         } catch { shortcutRegistered = false; shortcutError = error.localizedDescription; message = error.localizedDescription }
@@ -483,14 +505,15 @@ final class AppState: ObservableObject {
         do {
             guard let globalHotKey else { throw HotKeyFailure.registration(-1) }
             try globalHotKey.replace(with: value)
-            shortcut = value; shortcutRegistered = true; shortcutError = nil
+            shortcut = value; shortcutEnabled = true; shortcutRegistered = true; shortcutError = nil
+            defaults.set(true, forKey: "shortcutEnabled")
             defaults.set(try JSONEncoder().encode(value), forKey: "globalShortcut")
         } catch { shortcutError = error.localizedDescription }
     }
 
     func setShortcutRecording(_ recording: Bool) {
         if recording { globalHotKey?.suspend(); shortcutRegistered = false; return }
-        guard let globalHotKey else { return }
+        guard shortcutEnabled, let globalHotKey else { return }
         do { try globalHotKey.replace(with: shortcut); shortcutRegistered = true }
         catch { shortcutRegistered = false; shortcutError = error.localizedDescription }
     }

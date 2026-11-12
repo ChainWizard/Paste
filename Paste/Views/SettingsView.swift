@@ -1,46 +1,47 @@
 import SwiftUI
 
 struct SettingsView: View {
-    static let size = NSSize(width: 760, height: 660)
+    static let size = NSSize(width: 648, height: 600)
     @ObservedObject var state: AppState
     var section: String? = nil
     @State private var retentionIndex = 2.0
     @State private var clearRequest: ClearHistoryRequest?
     @State private var resetShortcuts = false
+    @State private var selectedExcludedID: String?
     private let sections = [("通用", "gearshape"), ("隐私", "hand.raised"), ("键盘快捷键", "keyboard")]
     private let retentionDays = [1, 7, 30, 365, 0]
 
     var body: some View {
         HStack(alignment: .top, spacing: 0) {
-            VStack(alignment: .leading, spacing: 6) {
-                Spacer().frame(height: 48)
+            VStack(alignment: .leading, spacing: 0) {
+                Spacer().frame(height: 32)
                 ForEach(sections, id: \.0) { title, icon in
                     Button { state.settingsSection = title; state.settingsMessage = nil } label: {
-                        HStack(spacing: 12) {
-                            Image(systemName: icon).font(.system(size: 19)).frame(width: 24)
-                            Text(title).font(.system(size: 14, weight: state.settingsSection == title ? .semibold : .regular))
+                        HStack(spacing: 10) {
+                            Image(systemName: icon).font(.system(size: 16)).frame(width: 20)
+                            Text(title).font(.system(size: 13, weight: state.settingsSection == title ? .semibold : .regular))
                             Spacer(minLength: 0)
-                        }.padding(.horizontal, 12).padding(.vertical, 12)
+                        }.padding(.horizontal, 12).padding(.vertical, 8)
                             .foregroundStyle(state.settingsSection == title ? .white : .primary)
                             .background(state.settingsSection == title ? Color.accentColor : .clear, in: RoundedRectangle(cornerRadius: 10))
                     }.buttonStyle(.plain).accessibilityAddTraits(state.settingsSection == title ? .isSelected : [])
                 }
                 Spacer()
-                Button { state.settingsSection = "键盘快捷键" } label: { Label("使用帮助", systemImage: "questionmark.circle") }
+                Button { state.onShowGuide?() } label: { Label("帮助中心", systemImage: "questionmark.circle") }
                     .buttonStyle(.plain).foregroundStyle(.secondary).padding(12)
-            }.padding(10).frame(width: 210).frame(maxHeight: .infinity)
+            }.padding(10).frame(width: 200).frame(maxHeight: .infinity)
                 .background(Color.primary.opacity(0.025), in: RoundedRectangle(cornerRadius: 22)).padding(8)
             VStack(alignment: .leading, spacing: 0) {
-                Text(state.settingsSection).font(.system(size: 17, weight: .semibold))
-                    .padding(.horizontal, 24).padding(.top, 34).padding(.bottom, 20)
+                Text(state.settingsSection).font(.system(size: 14, weight: .semibold))
+                    .padding(.horizontal, 22).padding(.top, 18).padding(.bottom, 18)
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 22) {
+                    VStack(alignment: .leading, spacing: 20) {
                         switch state.settingsSection {
                         case "隐私": privacy
                         case "键盘快捷键": keyboard
                         default: general
                         }
-                    }.padding(.horizontal, 24).padding(.bottom, 24).frame(maxWidth: .infinity, alignment: .leading)
+                    }.padding(.horizontal, 12).padding(.bottom, 24).frame(maxWidth: .infinity, alignment: .leading)
                 }.scrollIndicators(.hidden)
                 if let message = state.settingsMessage {
                     HStack(alignment: .top) {
@@ -51,7 +52,7 @@ struct SettingsView: View {
                 }
             }.frame(maxWidth: .infinity, maxHeight: .infinity)
         }.frame(width: Self.size.width, height: Self.size.height)
-        .background(Color(nsColor: .windowBackgroundColor))
+        .background(Color(nsColor: .textBackgroundColor)).font(.system(size: 13))
         .onAppear {
             if let section { state.settingsSection = section }
             syncRetention(); state.refreshAccessibility(); state.loginItem.refresh()
@@ -73,24 +74,29 @@ struct SettingsView: View {
     }
 
     private var general: some View {
-        VStack(alignment: .leading, spacing: 22) {
+        VStack(alignment: .leading, spacing: 20) {
             SettingsGroup {
                 LoginItemSettingsView(controller: state.loginItem)
                 Divider()
-                PreferenceRow(title: "音效") { Toggle("音效", isOn: $state.soundEffects).toggleStyle(.switch) }
+                PreferenceRow(title: "音效") { Toggle("音效", isOn: $state.soundEffects).toggleStyle(.switch).controlSize(.mini) }
             }
-            Text("粘贴项目").font(.headline)
+            Text("粘贴项目").font(.system(size: 13, weight: .semibold)).padding(.leading, 10).padding(.top, 8)
             SettingsGroup {
-                pasteOption(title: "到当前活动应用", detail: "将选定的项目直接粘贴到你当前正在使用的应用。", copyOnly: false)
-                if !state.copyOnly && !state.accessibilityGranted {
-                    Button { state.requestAccessibility() } label: { Label("允许访问辅助功能", systemImage: "exclamationmark.circle.fill") }
-                        .buttonStyle(.bordered).tint(.orange).padding(.leading, 28)
+                HStack(alignment: .top, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 16) {
+                        pasteOption(title: "到当前活动应用", detail: "将选定的项目直接粘贴到你当前正在使用的应用程序中。", copyOnly: false)
+                        if !state.copyOnly && !state.accessibilityGranted {
+                            Button { state.requestAccessibility() } label: { Label("允许访问辅助功能", systemImage: "exclamationmark.circle.fill") }
+                                .buttonStyle(.bordered).tint(.orange).padding(.leading, 22)
+                        }
+                        pasteOption(title: "到剪贴板", detail: "将选定的项目复制到系统剪贴板，以便稍后手动粘贴。", copyOnly: true)
+                    }
+                    PasteDestinationIllustration(copyOnly: state.copyOnly).frame(width: 96, height: 64)
                 }
-                pasteOption(title: "到剪贴板", detail: "将选定的项目复制到系统剪贴板，以便稍后手动粘贴。", copyOnly: true)
                 Divider()
                 Toggle("始终以纯文本粘贴", isOn: $state.alwaysPlainText)
             }
-            Text("保留历史").font(.headline)
+            Text("保留历史").font(.system(size: 13, weight: .semibold)).padding(.leading, 10).padding(.top, 8)
             SettingsGroup {
                 Slider(value: $retentionIndex, in: 0...4, step: 1, onEditingChanged: { editing in
                     if !editing {
@@ -104,7 +110,6 @@ struct SettingsView: View {
                 if !retentionDays.contains(state.policy.retentionDays) { Text("当前自定义：\(state.policy.retentionDays) 天").font(.footnote).foregroundStyle(.secondary) }
                 Divider()
                 HStack {
-                    Text("收藏和分类板中的内容永久保留").font(.footnote).foregroundStyle(.secondary)
                     Spacer()
                     Menu("删除历史…") {
                         Button("删除普通历史…") { clearRequest = ClearHistoryRequest(includeFavorites: false) }
@@ -114,17 +119,17 @@ struct SettingsView: View {
             }
             DisclosureGroup("面板外观") { appearance.padding(.top, 12) }
             DisclosureGroup("高级存储设置") { StorageSettingsView(state: state).padding(.top, 12) }
-            Text("Paste · 本地版").font(.footnote).foregroundStyle(.tertiary)
+
         }
     }
 
     private func pasteOption(title: String, detail: String, copyOnly: Bool) -> some View {
         Button { state.copyOnly = copyOnly } label: {
-            HStack(alignment: .top, spacing: 10) {
+            HStack(alignment: .top, spacing: 6) {
                 Image(systemName: state.copyOnly == copyOnly ? "largecircle.fill.circle" : "circle")
-                    .font(.system(size: 17)).foregroundStyle(state.copyOnly == copyOnly ? Color.accentColor : .secondary)
+                    .font(.system(size: 16)).foregroundStyle(state.copyOnly == copyOnly ? Color.accentColor : .secondary)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(title).font(.system(size: 14, weight: .medium))
+                    Text(title).font(.system(size: 13, weight: .medium))
                     Text(detail).font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)
@@ -144,20 +149,20 @@ struct SettingsView: View {
         }
     }
     private var keyboard: some View {
-        VStack(alignment: .leading, spacing: 24) {
+        VStack(alignment: .leading, spacing: 20) {
             SettingsGroup {
                 PreferenceRow(title: "启动 Paste") {
-                    ShortcutRecorder(shortcut: state.shortcut, onRecording: state.setShortcutRecording, onChange: state.setShortcut).frame(width: 150, height: 30)
+                    ShortcutRecorder(shortcut: state.shortcut, onRecording: state.setShortcutRecording, onChange: state.setShortcut, enabled: state.shortcutEnabled, onClear: state.clearShortcut).frame(width: 120, height: 24)
                 }
                 if let error = state.shortcutError { Text(error).font(.footnote).foregroundStyle(.orange) }
             }
             SettingsGroup {
-                PreferenceRow(title: "下一个分类板") {
-                    ShortcutRecorder(shortcut: state.nextBoardShortcut, onRecording: state.setShortcutRecording, onChange: { state.setBoardShortcut($0, forward: true) }).frame(width: 150, height: 30)
+                PreferenceRow(title: "显示下一个 Pinboard") {
+                    ShortcutRecorder(shortcut: state.nextBoardShortcut, onRecording: state.setShortcutRecording, onChange: { state.setBoardShortcut($0, forward: true) }, enabled: state.nextBoardShortcutEnabled, onClear: { state.clearBoardShortcut(forward: true) }).frame(width: 120, height: 24)
                 }
                 Divider()
-                PreferenceRow(title: "上一个分类板") {
-                    ShortcutRecorder(shortcut: state.previousBoardShortcut, onRecording: state.setShortcutRecording, onChange: { state.setBoardShortcut($0, forward: false) }).frame(width: 150, height: 30)
+                PreferenceRow(title: "显示上一个 Pinboard") {
+                    ShortcutRecorder(shortcut: state.previousBoardShortcut, onRecording: state.setShortcutRecording, onChange: { state.setBoardShortcut($0, forward: false) }, enabled: state.previousBoardShortcutEnabled, onClear: { state.clearBoardShortcut(forward: false) }).frame(width: 120, height: 24)
                 }
             }
             SettingsGroup {
@@ -187,37 +192,63 @@ struct SettingsView: View {
         HStack { Text(title); Spacer(); Text(keys).font(.system(size: 12, design: .monospaced)).foregroundStyle(.secondary) }.font(.system(size: 12))
     }
     private var privacy: some View {
-        VStack(alignment: .leading, spacing: 24) {
+        VStack(alignment: .leading, spacing: 18) {
             SettingsGroup {
-                PreferenceRow(title: "生成链接预览") { Toggle("生成链接预览", isOn: $state.linkPreviewsEnabled).toggleStyle(.switch) }
-                Text("开启后会访问链接获取标题和图片，可能影响一次性或带访问统计的链接。预览只缓存在本机内存。").font(.footnote).foregroundStyle(.secondary)
-                Divider()
-                PreferenceRow(title: "忽略机密内容") { Toggle("忽略机密内容", isOn: $state.ignoreConfidential).toggleStyle(.switch) }
-                Divider()
-                PreferenceRow(title: "忽略瞬时内容") { Toggle("忽略瞬时内容", isOn: $state.ignoreTransient).toggleStyle(.switch) }
+                privacyToggle("生成链接预览", detail: "可能影响一次性和带访问统计的链接。", value: $state.linkPreviewsEnabled)
             }
-            Text("不会记录这些应用的内容").font(.headline)
             SettingsGroup {
-                Label("密码与常见密码管理器", systemImage: "key")
-                Label("钥匙串访问", systemImage: "lock")
+                privacyToggle("忽略机密内容", detail: "在检测到时不保存密码和敏感数据。", value: $state.ignoreConfidential)
+                Divider()
+                privacyToggle("忽略瞬时内容", detail: "不保存其他应用程序生成的临时数据。", value: $state.ignoreTransient)
+            }
+            VStack(alignment: .leading, spacing: 3) {
+                Text("忽略应用程序").font(.system(size: 13, weight: .semibold))
+                Text("不保存从以下应用程序复制的内容。").foregroundStyle(.secondary)
+            }.padding(.leading, 10).padding(.top, 12)
+            VStack(spacing: 0) {
+                excludedRow("密码", bundleID: "com.apple.Passwords", removable: false)
+                Divider().padding(.leading, 46)
+                excludedRow("钥匙串访问", bundleID: "com.apple.keychainaccess", removable: false)
                 ForEach(state.excludedApplications) { app in
-                    Divider()
-                    HStack {
-                        Text(app.name).lineLimit(1).help(app.bundleID)
-                        Spacer()
-                        Button { state.removeExcludedApplication(app) } label: { Image(systemName: "minus.circle") }.buttonStyle(.borderless).accessibilityLabel("移除 \(app.name)")
-                    }
+                    Divider().padding(.leading, 46)
+                    excludedRow(app.name, bundleID: app.bundleID, removable: true)
                 }
                 Divider()
-                HStack { Button { state.chooseExcludedApplications() } label: { Image(systemName: "plus") }.help("添加忽略的应用"); Spacer() }
-            }
-            Text("设置仅影响之后的复制记录。机密与瞬时内容按应用提供的剪贴板标记识别，不能识别所有敏感信息。").font(.footnote).foregroundStyle(.secondary)
-            SettingsGroup {
-                Label("仅保存在这台 Mac", systemImage: "lock.shield")
-                Text("无需账号，不进行跨设备同步。链接预览默认关闭，只有你开启后才访问网址。").font(.footnote).foregroundStyle(.secondary)
-            }
+                HStack(spacing: 0) {
+                    Button { state.chooseExcludedApplications() } label: { Image(systemName: "plus").frame(width: 26, height: 24) }.help("添加忽略的应用")
+                    Divider().frame(height: 16)
+                    Button {
+                        if let app = state.excludedApplications.first(where: { $0.bundleID == selectedExcludedID }) {
+                            state.removeExcludedApplication(app); selectedExcludedID = nil
+                        }
+                    } label: { Image(systemName: "minus").frame(width: 26, height: 24) }
+                    .disabled(!state.excludedApplications.contains { $0.bundleID == selectedExcludedID }).help("移除忽略的应用")
+                    Spacer()
+                }.buttonStyle(.plain).foregroundStyle(.secondary).background(Color.primary.opacity(0.035))
+            }.background(Color.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 12)).clipShape(RoundedRectangle(cornerRadius: 12))
+            Text("仅保存在这台 Mac。链接预览默认关闭；开启后才访问网址。密码管理器始终排除，机密和瞬时内容按应用提供的标记识别。")
+                .font(.system(size: 11)).foregroundStyle(.secondary).padding(.horizontal, 10)
         }
     }
+    private func privacyToggle(_ title: String, detail: String, value: Binding<Bool>) -> some View {
+        HStack(alignment: .top) {
+            VStack(alignment: .leading, spacing: 3) { Text(title); Text(detail).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
+            Spacer(minLength: 8)
+            Toggle(title, isOn: value).toggleStyle(.switch).labelsHidden().controlSize(.mini)
+        }
+    }
+    private func excludedRow(_ name: String, bundleID: String, removable: Bool) -> some View {
+        Button { selectedExcludedID = removable ? bundleID : nil } label: {
+            HStack(spacing: 10) {
+                if let icon = SourceIconCache.shared.icon(for: CaptureSource(name: name, bundleID: bundleID)) {
+                    Image(nsImage: icon).resizable().frame(width: 28, height: 28)
+                } else { Image(systemName: "app.fill").font(.system(size: 24)).frame(width: 28) }
+                Text(name); Spacer()
+            }.padding(.horizontal, 10).frame(height: 40).contentShape(Rectangle())
+                .background(selectedExcludedID == bundleID ? Color.accentColor.opacity(0.14) : .clear)
+        }.buttonStyle(.plain)
+    }
+
 }
 
 struct PanelPlacementIllustration: View {
@@ -238,8 +269,8 @@ struct PanelPlacementIllustration: View {
 private struct SettingsGroup<Content: View>: View {
     @ViewBuilder var content: Content
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) { content }
-            .padding(16).frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 16))
+        VStack(alignment: .leading, spacing: 10) { content }
+            .padding(10).frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 12))
     }
 }

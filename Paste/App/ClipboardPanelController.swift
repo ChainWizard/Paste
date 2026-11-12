@@ -9,15 +9,24 @@ final class ClipboardPanel: NSPanel {
     override var canBecomeMain: Bool { false }
     var handleKey: ((NSEvent) -> Bool)?
     override func sendEvent(_ event: NSEvent) {
+        if event.type == .flagsChanged { onModifiersChanged?(event.modifierFlags) }
         if event.type == .keyDown, handleKey?(event) == true { return }
         super.sendEvent(event)
     }
+    var onModifiersChanged: ((NSEvent.ModifierFlags) -> Void)?
     var onEscape: (() -> Void)?
     override func cancelOperation(_ sender: Any?) { onEscape?() }
 }
 
 final class PanelContainerView: NSView {
+    var placement: PanelPlacement = .bottom { didSet { needsLayout = true } }
     override var acceptsFirstResponder: Bool { true }
+    override func layout() {
+        super.layout()
+        guard let surface = subviews.first else { return }
+        surface.frame = NSRect(x: 8, y: placement == .bottom ? 8 : 0,
+                               width: max(0, bounds.width - 16), height: max(0, bounds.height - 8))
+    }
 }
 
 /// Keep glass in the AppKit hierarchy; the content must use NSGlassEffectView.contentView.
@@ -29,7 +38,7 @@ final class PanelBackdropView: NSView {
     init(contentView: NSView) {
         if #available(macOS 26.0, *) {
             let glass = NSGlassEffectView(frame: .zero)
-            glass.style = .clear
+            glass.style = .regular
             glass.cornerRadius = 18
             glass.tintColor = nil
             glass.contentView = contentView
@@ -68,7 +77,7 @@ enum PanelGeometry {
         placement == .bottom ? screen : NSRect(x: screen.minX, y: screen.minY, width: screen.width, height: visible.maxY - screen.minY)
     }
     static func frame(in area: NSRect, placement: PanelPlacement) -> NSRect {
-        let height = min(350, max(0, area.height))
+        let height = min(332, max(0, area.height))
         return NSRect(x: area.minX, y: placement == .bottom ? area.minY : area.maxY - height,
                       width: max(0, area.width), height: height)
     }
@@ -118,13 +127,17 @@ final class ClipboardPanelController: NSObject, NSWindowDelegate {
         hosting.sizingOptions = []
         hosting.wantsLayer = true
         let backdrop = PanelBackdropView(contentView: hosting)
-        backdrop.autoresizingMask = [.width, .height]
+        backdrop.autoresizingMask = []
         slidingView = backdrop
         hosting.autoresizingMask = [.width, .height]
         container.addSubview(backdrop)
         panel.contentView = container
         panel.initialFirstResponder = container
         panel.handleKey = { [weak self] in self?.handleKey($0) ?? false }
+        panel.onModifiersChanged = { [weak state] flags in
+            guard let state else { return }
+            state.showQuickNumbers = flags.contains(state.quickPasteModifier.flags)
+        }
         state.$previewID.sink { [weak self] id in
             guard let self else { return }
             if let id {
@@ -161,6 +174,7 @@ final class ClipboardPanelController: NSObject, NSWindowDelegate {
         guard let screen = NSScreen.screens.first(where: { $0.frame.contains(NSEvent.mouseLocation) }) ?? NSScreen.main ?? NSScreen.screens.first else { return .zero }
         let placement = placement ?? state.panelPlacement
         (slidingView as? PanelBackdropView)?.placement = placement
+        (panel.contentView as? PanelContainerView)?.placement = placement
         return PanelGeometry.frame(in: PanelGeometry.area(screen: screen.frame, visible: screen.visibleFrame, placement: placement), placement: placement)
     }
 
@@ -238,6 +252,8 @@ final class ClipboardPanelController: NSObject, NSWindowDelegate {
     func hide(animated: Bool = true, cancelPaste: Bool = true) {
         stopOutsideClickMonitoring()
         state.searchExpanded = false
+        state.searchFocused = false
+        state.showQuickNumbers = false
         if cancelPaste { state.cancelPendingPaste() }
         previewWindow?.orderOut(nil)
         state.endBrowsing()
@@ -307,7 +323,8 @@ final class ClipboardPanelController: NSObject, NSWindowDelegate {
         let quickFlags = state.quickPasteModifier.flags
         let plainFlags = state.plainTextModifier.flags
         let quickPaste = quickIndex != nil && (modifiers == quickFlags || modifiers == quickFlags.union(plainFlags))
-        let boardCommand = state.nextBoardShortcut.matches(event) || state.previousBoardShortcut.matches(event)
+        let nextBoardCommand = state.nextBoardShortcutEnabled && state.nextBoardShortcut.matches(event)
+        let boardCommand = nextBoardCommand || (state.previousBoardShortcutEnabled && state.previousBoardShortcut.matches(event))
         let plainReturn = modifiers == plainFlags && [36, 76].contains(event.keyCode)
         let cardCommand = quickPaste || boardCommand || (modifiers == .command &&
             (event.charactersIgnoringModifiers == "c" || [51, 117].contains(event.keyCode)))
@@ -315,6 +332,7 @@ final class ClipboardPanelController: NSObject, NSWindowDelegate {
         if editing, cardCommand || cardNavigation {
             guard panel.makeFirstResponder(panel.contentView) else { return true }
             editing = false
+            state.searchFocused = false
             if state.query.isEmpty { state.searchExpanded = false }
         }
         if quickPaste, let index = quickIndex {
@@ -325,7 +343,7 @@ final class ClipboardPanelController: NSObject, NSWindowDelegate {
             return true
         }
         if boardCommand {
-            state.cycleScope(by: state.nextBoardShortcut.matches(event) ? 1 : -1)
+            state.cycleScope(by: nextBoardCommand ? 1 : -1)
             return true
         }
         if flags.contains(.command) {
@@ -376,6 +394,7 @@ final class ClipboardPanelController: NSObject, NSWindowDelegate {
 
     func focusSearch() {
         state.searchExpanded = true
+        state.searchFocused = true
         panel.contentView?.layoutSubtreeIfNeeded()
         guard let searchField else { return }
         panel.makeFirstResponder(searchField)

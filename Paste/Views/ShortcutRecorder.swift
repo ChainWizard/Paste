@@ -1,20 +1,40 @@
 import SwiftUI
 
-struct ShortcutRecorder: NSViewRepresentable {
+struct ShortcutRecorder: View {
     let shortcut: KeyboardShortcut
     let onRecording: (Bool) -> Void
     let onChange: (KeyboardShortcut) -> Void
+    var enabled = true
+    var onClear: (() -> Void)? = nil
+    var body: some View {
+        HStack(spacing: 0) {
+            NativeShortcutRecorder(shortcut: shortcut, onRecording: onRecording, onChange: onChange, enabled: enabled)
+            if enabled, let onClear {
+                Button(action: onClear) { Image(systemName: "xmark").font(.system(size: 10)).frame(width: 23, height: 24) }
+                    .buttonStyle(.plain).foregroundStyle(.secondary).help("删除快捷键")
+            }
+        }.background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 6))
+            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.primary.opacity(0.12), lineWidth: 1))
+    }
+}
+
+private struct NativeShortcutRecorder: NSViewRepresentable {
+    let shortcut: KeyboardShortcut
+    let onRecording: (Bool) -> Void
+    let onChange: (KeyboardShortcut) -> Void
+    var enabled: Bool
     func makeNSView(context: Context) -> ShortcutRecorderButton {
         let button = ShortcutRecorderButton()
-        button.bezelStyle = .rounded
+        button.isBordered = false
+        button.font = .systemFont(ofSize: 13)
         button.setAccessibilityLabel("录制唤起快捷键")
         return button
     }
     func updateNSView(_ button: ShortcutRecorderButton, context: Context) {
-        button.shortcutTitle = shortcut.display
+        button.shortcutTitle = enabled ? shortcut.display : "录制快捷键"
         button.onRecording = onRecording
         button.onChange = onChange
-        if !button.recording { button.title = shortcut.display }
+        if !button.recording { button.title = button.shortcutTitle }
     }
 }
 

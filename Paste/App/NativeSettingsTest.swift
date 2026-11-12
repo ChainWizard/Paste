@@ -55,6 +55,11 @@ enum NativeSettingsTest {
         expect(paused.nextBoardShortcut == state.nextBoardShortcut, "board shortcut preference persists")
         state.pause(for: 60); state.isPaused = false
         expect(state.pauseUntil == nil, "manual resume cancels timed pause")
+        state.clearShortcut(); state.clearBoardShortcut(forward: true)
+        let shortcutsOff = AppState(directory: directory, observesClipboard: false, defaults: defaults, allowsSystemChanges: false)
+        expect(!shortcutsOff.shortcutEnabled && !shortcutsOff.nextBoardShortcutEnabled && shortcutsOff.previousBoardShortcutEnabled, "cleared shortcuts remain disabled after relaunch")
+        state.setBoardShortcut(.nextBoard, forward: true)
+        expect(state.nextBoardShortcutEnabled, "recording a board shortcut enables it again")
         await state.stopAndFlush(); await restarted.stopAndFlush(); await paused.stopAndFlush()
         return failures
     }
