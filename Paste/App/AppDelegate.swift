@@ -9,6 +9,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let testDirectory: URL?
     private let testDefaultsDomain: String?
     private var statusItem: NSStatusItem?
+    private var statusMenu: NSMenu?
     private var panelController: ClipboardPanelController!
     private var settingsWindow: NSWindow?
     private var onboardingWindow: NSWindow?
@@ -187,8 +188,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         for (title, symbol) in [("关于 Paste", "info.circle"), ("新文本项", "square.and.pencil"), ("打开剪贴板", "clipboard"), ("暂停 Paste", "pause.circle"), ("设置…", "gearshape"), ("使用指南…", "questionmark.circle"), ("退出 Paste", "xmark.square")] {
             menu.item(withTitle: title)?.image = NSImage(systemSymbolName: symbol, accessibilityDescription: title)
         }
-        item.menu = menu
+        statusMenu = menu
+        item.button?.target = self
+        item.button?.action = #selector(statusItemClicked(_:))
+        item.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
         statusItem = item
+        panelController.isStatusItemWindow = { [weak item] window in
+            guard let window else { return false }
+            return window === item?.button?.window
+        }
+    }
+
+    @objc private func statusItemClicked(_ sender: NSStatusBarButton) {
+        let event = NSApp.currentEvent
+        if event?.type == .rightMouseUp || event?.modifierFlags.contains(.control) == true {
+            guard let menu = statusMenu else { return }
+            sender.highlight(true)
+            defer { sender.highlight(false) }
+            let bottom = sender.isFlipped ? sender.bounds.maxY + 4 : sender.bounds.minY - 4
+            menu.popUp(positioning: nil, at: NSPoint(x: 0, y: bottom), in: sender)
+        } else {
+            panelController.toggle()
+        }
     }
 
     @objc private func showAbout() {

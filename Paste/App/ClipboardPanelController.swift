@@ -97,6 +97,7 @@ final class ClipboardPanelController: NSObject, NSWindowDelegate {
     private var menuObservers: [NSObjectProtocol] = []
     private var trackingMenus = 0
     private(set) var isMonitoringOutsideClicks = false
+    var isStatusItemWindow: ((NSWindow?) -> Bool)?
     private var screenObserver: NSObjectProtocol?
     private var activationObserver: NSObjectProtocol?
     private var lastExternalTarget: PasteTarget?
@@ -296,6 +297,9 @@ final class ClipboardPanelController: NSObject, NSWindowDelegate {
     }
 
     func handleOutsideClick(at location: NSPoint, eventWindow: NSWindow? = nil) {
+        // The status button handles its own toggle/menu; do not hide on mouse-down
+        // before its mouse-up action runs, which would reopen the panel.
+        if isStatusItemWindow?(eventWindow) == true { return }
         guard panel.isVisible, !isHiding, trackingMenus == 0,
               panel.attachedSheet == nil, state.textEditor == nil,
               state.renameEntry == nil, state.boardRemoval == nil, state.clearRequest == nil else { return }
