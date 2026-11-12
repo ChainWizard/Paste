@@ -13,6 +13,14 @@ final class AppState: ObservableObject {
     @Published var isPaused = false { didSet { defaults.set(isPaused, forKey: "capturePaused"); monitor?.setPaused(isPaused) } }
     @Published var query = "" { didSet { refreshSearch(debounce: true) } }
     @Published var favoritesOnly = false { didSet { refreshSearch() } }
+    @Published private(set) var pinboards: [Pinboard] = []
+    @Published var selectedPinboardID: UUID? { didSet { refreshSearch() } }
+    @Published var sourceFilter: String? { didSet { refreshSearch() } }
+    @Published var dateFilter = "全部时间" { didSet { refreshSearch() } }
+    @Published var boardEditor: Pinboard?
+    @Published var boardRemoval: Pinboard?
+    @Published var textEditor: TextEditRequest?
+    @Published var renameEntry: ClipboardEntry?
     @Published var contentFilter = "全部" { didSet { refreshSearch() } }
     @Published private(set) var entries: [ClipboardEntry] = []
     @Published private(set) var isReady = false
@@ -101,7 +109,23 @@ final class AppState: ObservableObject {
         let generation = searchGeneration
         searchTask?.cancel()
         indexingTask?.cancel()
-        let entries = entries, order = visibleOrder, query = query
+        var entries = entries
+        if let boardID = selectedPinboardID { entries = entries.filter { ($0.pinboardIDs ?? []).contains(boardID) } }
+        if let sourceFilter { entries = entries.filter { ($0.source.bundleID ?? $0.source.name) == sourceFilter } }
+        let calendar = Calendar.current
+        let start = calendar.startOfDay(for: .now)
+        switch dateFilter {
+        case "今天": entries = entries.filter { $0.capturedAt >= start }
+        case "昨天":
+            let yesterday = calendar.date(byAdding: .day, value: -1, to: start)!
+            entries = entries.filter { $0.capturedAt >= yesterday && $0.capturedAt < start }
+        case "本周":
+            let week = calendar.dateInterval(of: .weekOfYear, for: .now)!.start
+            entries = entries.filter { $0.capturedAt >= week }
+        default: break
+        }
+        let order = selectedPinboardID.flatMap { id in pinboards.first { $0.id == id }?.order } ?? visibleOrder
+        let query = query
         let favorites = favoritesOnly, kind = contentFilter
         if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             setSearchResults(HistorySearch.filter(entries, order: order, query: "", favoritesOnly: favorites, kind: kind))
@@ -204,6 +228,8 @@ final class AppState: ObservableObject {
 
     private func apply(_ snapshot: HistorySnapshot) {
         guard snapshot.revision > revision else { return }
+        pinboards = snapshot.pinboards
+        if let id = selectedPinboardID, !pinboards.contains(where: { $0.id == id }) { selectedPinboardID = nil }
         entries = snapshot.entries
         policy = snapshot.policy
         revision = snapshot.revision
@@ -224,6 +250,57 @@ final class AppState: ObservableObject {
         return entries.filter { !visible.contains($0.id) }.count
     }
 
+    func selectScope(_ id: UUID? = nil, favorites: Bool = false) {
+        favoritesOnly = favorites; selectedPinboardID = id
+    }
+    func cycleScope(by offset: Int) {
+        let scopes: [UUID?] = [nil] + pinboards.map { Optional($0.id) }
+        let index = scopes.firstIndex(of: selectedPinboardID) ?? 0
+        selectScope(scopes[(index + offset + scopes.count) % scopes.count])
+    }
+    func savePinboard(_ board: Pinboard) {
+        submit({ [repository] in try await repository.savePinboard(board) }, onSuccess: { [weak self] in
+            self?.boardEditor = nil; self?.selectScope(board.id)
+        })
+    }
+    func removePinboard(_ board: Pinboard) {
+        submit({ [repository] in try await repository.removePinboard(board.id) }, onSuccess: { [weak self] in self?.boardRemoval = nil })
+    }
+    func movePinboard(_ board: Pinboard, by offset: Int) {
+        submit { [repository] in try await repository.movePinboard(board.id, by: offset) }
+    }
+    func pin(_ entry: ClipboardEntry, to board: Pinboard, before: UUID? = nil, remove: Bool = false) {
+        submit { [repository] in try await repository.pin(entry.id, to: board.id, before: before, remove: remove) }
+    }
+    func acceptCardDrop(_ providers: [NSItemProvider], to board: Pinboard, before: UUID? = nil) -> Bool {
+        guard let provider = providers.first(where: { $0.canLoadObject(ofClass: NSString.self) }) else { return false }
+        _ = provider.loadObject(ofClass: NSString.self) { [weak self] object, _ in
+            guard let text = object as? String, let id = UUID(uuidString: text) else { return }
+            Task { @MainActor in
+                guard let self, let entry = self.entries.first(where: { $0.id == id }), id != before else { return }
+                self.pin(entry, to: board, before: before)
+            }
+        }
+        return true
+    }
+    func saveText(_ request: TextEditRequest, text: String) {
+        if let id = request.entryID {
+            submit({ [repository] in try await repository.editText(id, text: text) }, onSuccess: { [weak self] in self?.textEditor = nil })
+        } else {
+            let boardID = selectedPinboardID
+            submit({ [repository] in
+                var snapshot = try await repository.insert(ClipboardCapture(content: .text(text), source: CaptureSource(name: "Paste", bundleID: Bundle.main.bundleIdentifier)))
+                if let boardID, let entry = snapshot.entries.first(where: { $0.text == text }) {
+                    snapshot = try await repository.pin(entry.id, to: boardID)
+                }
+                return snapshot
+            }, onSuccess: { [weak self] in self?.textEditor = nil; self?.beginBrowsing() })
+        }
+    }
+    func rename(_ entry: ClipboardEntry, title: String) {
+        submit({ [repository] in try await repository.rename(entry.id, title: title) }, onSuccess: { [weak self] in self?.renameEntry = nil })
+    }
+
     func toggleFavorite(_ entry: ClipboardEntry) {
         submit { [repository] in try await repository.toggleFavorite(entry.id) }
     }
@@ -239,7 +316,7 @@ final class AppState: ObservableObject {
     }
     func clear(includeFavorites: Bool) {
         submit({ [repository] in try await repository.clear(includeFavorites: includeFavorites) }, onSuccess: { [weak self] in
-            self?.settingsMessage = includeFavorites ? "已清空全部历史。原文件未被删除。" : "已清空普通历史，收藏和原文件已保留。"
+            self?.settingsMessage = includeFavorites ? "已清空全部历史。原文件未被删除。" : "已清空普通历史，收藏、分类板内容和原文件已保留。"
         })
     }
     func cleanExpired() {
@@ -417,6 +494,12 @@ struct ClearHistoryRequest: Identifiable {
     var id: Bool { includeFavorites }
     var title: String { includeFavorites ? "清空全部历史？" : "清空普通历史？" }
     var explanation: String {
-        includeFavorites ? "所有历史和收藏记录将被删除。原文件不受影响，此操作无法撤销。" : "未收藏的历史记录将被删除。收藏和原文件会保留，此操作无法撤销。"
+        includeFavorites ? "所有历史、收藏和分类板中的记录将被删除。原文件不受影响，此操作无法撤销。" : "未收藏且未固定的历史记录将被删除。收藏、分类板内容和原文件会保留，此操作无法撤销。"
     }
+}
+
+struct TextEditRequest: Identifiable {
+    let id = UUID()
+    var entryID: UUID?
+    var text = ""
 }

@@ -20,7 +20,7 @@ struct StorageSettingsView: View {
             setting("保留天数", value: $draft.retentionDays, unit: "天")
             setting("条目上限", value: $draft.maximumItems, unit: "条")
             setting("容量上限", value: $draft.maximumMegabytes, unit: "MB")
-            Text("0 天表示不过期。收藏不会自动过期或删除，但占用条目和容量额度。")
+            Text("0 天表示不过期。收藏和分类板中的内容不会自动过期或删除，但占用条目和容量额度。")
                 .font(.footnote).foregroundStyle(.secondary)
             HStack {
                 Button("恢复默认值") { draft = StorageSettingsDraft(policy: HistoryPolicy()) }
@@ -38,7 +38,7 @@ struct StorageSettingsView: View {
             Divider()
             HStack {
                 Button("清空普通历史…", role: .destructive) { clearRequest = ClearHistoryRequest(includeFavorites: false) }
-                    .disabled(!state.isReady || state.entries.allSatisfy(\.isFavorite))
+                    .disabled(!state.isReady || state.entries.allSatisfy(\.isProtected))
                 Button("清空全部历史…", role: .destructive) { clearRequest = ClearHistoryRequest(includeFavorites: true) }
                     .disabled(!state.isReady || state.entries.isEmpty)
             }
@@ -50,7 +50,7 @@ struct StorageSettingsView: View {
             Button("取消", role: .cancel) {}
             Button("保存并清理", role: .destructive) { state.applyPolicy(request.policy) }
         } message: { request in
-            Text("按新规则预计清理 \(request.removalCount) 条普通记录。收藏和原文件保留，删除不可撤销；之后的新记录也将遵循此规则。")
+            Text("按新规则预计清理 \(request.removalCount) 条普通记录。收藏、分类板内容和原文件保留，删除不可撤销；之后的新记录也将遵循此规则。")
         }
         .alert(clearRequest?.title ?? "清空历史？", isPresented: Binding(get: { clearRequest != nil }, set: { if !$0 { clearRequest = nil } }), presenting: clearRequest) { request in
             Button("取消", role: .cancel) {}

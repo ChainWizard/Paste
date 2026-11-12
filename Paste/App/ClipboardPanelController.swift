@@ -225,7 +225,7 @@ final class ClipboardPanelController: NSObject, NSWindowDelegate {
         slide(from: start, to: hiddenSlideOffset, duration: 0.20, hiding: true)
     }
     func handleKey(_ event: NSEvent) -> Bool {
-        guard state.clearRequest == nil else { return false }
+        guard state.clearRequest == nil, state.boardEditor == nil, state.textEditor == nil, state.renameEntry == nil, state.boardRemoval == nil else { return false }
         let editor = panel.firstResponder as? NSTextView
         if editor?.hasMarkedText() == true { return false }
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
@@ -240,6 +240,16 @@ final class ClipboardPanelController: NSObject, NSWindowDelegate {
             editing = false
         }
         if flags.contains(.command) {
+            if event.charactersIgnoringModifiers == "n", modifiers == .command || modifiers == [.command, .shift] {
+                if modifiers.contains(.shift) { state.boardEditor = Pinboard(name: "") }
+                else { state.textEditor = TextEditRequest() }
+                return true
+            }
+            if modifiers == .command, [123, 124].contains(event.keyCode) {
+                panel.makeFirstResponder(panel.contentView)
+                state.cycleScope(by: event.keyCode == 123 ? -1 : 1)
+                return true
+            }
             if modifiers == .command, let index = quickIndex {
                 if !event.isARepeat, !state.isSearching, !state.isCopying, state.filteredEntries.indices.contains(index) {
                     let entry = state.filteredEntries[index]

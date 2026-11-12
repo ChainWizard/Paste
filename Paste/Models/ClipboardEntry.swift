@@ -34,12 +34,16 @@ struct ClipboardEntry: Identifiable, Codable, Equatable, Sendable {
     var capturedAt: Date
     var source: CaptureSource
     var isFavorite = false
+    var pinboardIDs: [UUID]?
+    var customTitle: String?
+    var isProtected: Bool { isFavorite || !(pinboardIDs ?? []).isEmpty }
     var fingerprint: String
     var byteCount: Int
     var pixelWidth: Int?
     var pixelHeight: Int?
 
     var title: String {
+        if let customTitle, !customTitle.isEmpty { return customTitle }
         switch kind {
         case .text: return String(text.prefix(160).split(whereSeparator: \.isNewline).first ?? "文本")
         case .link: return URL(string: text)?.host ?? text
@@ -82,6 +86,7 @@ struct HistorySnapshot: Sendable {
     var entries: [ClipboardEntry]
     var revision: Int
     var policy = HistoryPolicy()
+    var pinboards: [Pinboard] = []
 }
 
 enum HistoryFailure: Error, LocalizedError {
@@ -92,10 +97,18 @@ enum HistoryFailure: Error, LocalizedError {
         case .unsupportedVersion: return "历史版本不受支持，现有数据已保留。"
         case .invalidArchive: return "历史文件内容异常，现有数据已保留。"
         case .invalidPolicy: return "请填写整数：保留 0–3650 天（0 为不过期），1–100000 条记录，容量 1–476837 MB。"
-        case .favoritesExceedPolicy: return "新上限小于当前收藏占用，请先减少收藏或提高上限。收藏不会自动删除。"
+        case .favoritesExceedPolicy: return "新上限小于收藏与分类板内容占用，请先减少固定内容或提高上限。固定内容不会自动删除。"
         case .contentTooLarge: return "内容过大，已跳过。文本最多 1 MB，图片最多 20 MB、4000 万像素。"
         case .storageFull: return "容量或条目上限不足，请清理历史或收藏，或提高上限。"
         case .invalidImage: return "无法读取这张图片，已跳过。"
         }
     }
+}
+
+struct Pinboard: Identifiable, Codable, Equatable, Sendable {
+    var id = UUID()
+    var name: String
+    var color: String = "blue"
+    var order: [UUID] = []
+    static let colors = ["blue", "red", "orange", "green", "purple", "pink"]
 }

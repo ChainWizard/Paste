@@ -5,7 +5,7 @@ private struct SearchFields: Equatable, Sendable {
     let source: String
     let kind: String
     let paths: [String]
-    init(_ entry: ClipboardEntry) { text = entry.text; source = entry.source.name; kind = entry.kind.title; paths = entry.filePaths }
+    init(_ entry: ClipboardEntry) { text = (entry.customTitle ?? "") + "\n" + entry.text; source = entry.source.name; kind = entry.kind.title; paths = entry.filePaths }
 }
 
 private struct SearchDocument: Sendable {

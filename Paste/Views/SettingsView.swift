@@ -111,6 +111,8 @@ struct SettingsView: View {
                 Divider(); shortcutRow("删除所选记录", "⌘ ⌫")
                 Divider(); shortcutRow("粘贴 / 未授权时复制", "↩")
                 Divider(); shortcutRow("快速使用前九项", "⌘ 1…9")
+                Divider(); shortcutRow("切换分类板", "⌘ ← / →")
+                Divider(); shortcutRow("新文本 / 新分类板", "⌘ N / ⇧⌘ N")
                 Divider(); shortcutRow("预览", "Space")
                 Divider(); shortcutRow("搜索 / 关闭", "⌘ F  /  Esc")
             }

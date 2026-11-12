@@ -29,12 +29,12 @@ struct PolicyChangeRequest: Identifiable {
 enum HistoryRetention {
     static func retained(_ input: [ClipboardEntry], policy: HistoryPolicy, now: Date) -> [ClipboardEntry] {
         let cutoff = now.addingTimeInterval(-Double(policy.retentionDays) * 86400)
-        var next = input.filter { $0.isFavorite || policy.retentionDays == 0 || $0.capturedAt >= cutoff }
+        var next = input.filter { $0.isProtected || policy.retentionDays == 0 || $0.capturedAt >= cutoff }
             .sorted { $0.capturedAt == $1.capturedAt ? $0.id.uuidString < $1.id.uuidString : $0.capturedAt > $1.capturedAt }
         var bytes = next.reduce(Int64(0)) { $0 + Int64($1.byteCount) }
         // Mark removals first; removing many array elements one by one is quadratic.
         var removals = Set<UUID>()
-        for entry in next.reversed() where !entry.isFavorite {
+        for entry in next.reversed() where !entry.isProtected {
             if next.count - removals.count <= policy.maximumItems && bytes <= Int64(policy.maximumBytes) { break }
             removals.insert(entry.id); bytes -= Int64(entry.byteCount)
         }

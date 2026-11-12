@@ -221,8 +221,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let panel = panelController.panel
         if !panel.isVisible { failures.append("panel did not open") }
         let frame = panel.frame
-        if !NSScreen.screens.contains(where: { $0.visibleFrame.contains(frame) }) {
-            failures.append("panel is outside visible screen area")
+        if !NSScreen.screens.contains(where: { PanelGeometry.area(screen: $0.frame, visible: $0.visibleFrame, placement: state.panelPlacement).contains(frame) }) {
+            failures.append("panel is outside its screen edge area")
         }
         for _ in 0..<5 { panelController.show(animated: false) }
         if NSApp.windows.filter({ $0 is ClipboardPanel }).count != 1 { failures.append("duplicate panels") }

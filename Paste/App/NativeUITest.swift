@@ -72,7 +72,41 @@ enum NativeUITest {
             try render(panel, to: output.appendingPathComponent("\(name).png"))
             expect(panel.contentView?.bounds.width == CGFloat(width), "\(name) frame")
         }
-        if let scroll = panel.contentView.flatMap({ scrollView(in: $0) }) {
+        let boardFixture = Pinboard(name: "常用片段", color: "purple")
+        state.savePinboard(boardFixture); await state.waitForPendingOperations()
+        expect(state.selectedPinboardID == boardFixture.id && state.filteredEntries.isEmpty, "new board selects empty scope")
+        let fixtureEntry = state.entries.first!
+        state.pin(fixtureEntry, to: boardFixture); await state.waitForPendingOperations()
+        expect(state.filteredEntries.map(\.id) == [fixtureEntry.id], "pinned card appears in board")
+        let draft = TextEditRequest(text: "新建片段")
+        state.saveText(draft, text: draft.text); await state.waitForPendingOperations()
+        let newText = state.entries.first(where: { $0.text == draft.text })!
+        expect(state.filteredEntries.contains { $0.id == newText.id }, "new text saves into selected board")
+        state.saveText(TextEditRequest(entryID: newText.id), text: "修改后的片段")
+        await state.waitForPendingOperations()
+        expect(state.entries.first { $0.id == newText.id }?.text == "修改后的片段", "text editor preserves entry identity")
+        state.rename(newText, title: "命名测试"); await state.waitForPendingOperations()
+        state.query = "命名测试"
+        try await Task.sleep(for: .milliseconds(300))
+        expect(state.filteredEntries.first?.id == newText.id, "search includes custom title")
+        state.query = ""
+        let dropped = state.acceptCardDrop([NSItemProvider(object: newText.id.uuidString as NSString)], to: boardFixture, before: fixtureEntry.id)
+        try await Task.sleep(for: .milliseconds(200)); await state.waitForPendingOperations()
+        expect(dropped && state.filteredEntries.first?.id == newText.id, "drop reorders pinned cards")
+        panel.setFrame(NSRect(x: originalFrame.minX, y: originalFrame.minY, width: 1100, height: 350), display: true)
+        try await Task.sleep(for: .milliseconds(150))
+        try render(panel, to: output.appendingPathComponent("panel-pinboard.png"))
+        state.sourceFilter = "not-an-app"
+        expect(state.filteredEntries.isEmpty, "source filter composes with board scope")
+        state.sourceFilter = nil; state.dateFilter = "昨天"
+        expect(state.filteredEntries.isEmpty, "date filter composes with board scope")
+        state.dateFilter = "全部时间"
+        state.cycleScope(by: 1)
+        expect(state.selectedPinboardID == nil, "keyboard scope cycling wraps to history")
+        state.removePinboard(boardFixture); await state.waitForPendingOperations()
+        expect(state.entries.contains { $0.id == newText.id } && state.pinboards.isEmpty, "deleting board keeps clipboard items")
+        state.remove(newText); await state.waitForPendingOperations(); state.beginBrowsing()
+        if let scroll = panel.contentView.flatMap({ cardScrollView(in: $0) }) {
             let previousStyle = scroll.scrollerStyle
             scroll.scrollerStyle = .legacy
             scroll.hasHorizontalScroller = true
@@ -191,7 +225,7 @@ enum NativeUITest {
         controller.hide(animated: false)
         failures += try await NativeSettingsTest.run()
         failures += try await checkPanelInteractions(output: output)
-        let report: [String: Any] = ["passed": failures.isEmpty, "failures": failures, "fixtureOnly": true, "checks": 67, "screens": NSScreen.screens.count, "accessibilityGranted": state.accessibilityGranted]
+        let report: [String: Any] = ["passed": failures.isEmpty, "failures": failures, "fixtureOnly": true, "checks": 77, "screens": NSScreen.screens.count, "accessibilityGranted": state.accessibilityGranted]
         let data = try JSONSerialization.data(withJSONObject: report, options: [.prettyPrinted, .sortedKeys])
         try data.write(to: output.appendingPathComponent("verification.json"))
         print(String(data: data, encoding: .utf8)!)
@@ -352,6 +386,12 @@ enum NativeUITest {
     private static func textView(in view: NSView) -> NSTextView? {
         if let text = view as? NSTextView { return text }
         for child in view.subviews { if let text = textView(in: child) { return text } }
+        return nil
+    }
+
+    private static func cardScrollView(in view: NSView) -> NSScrollView? {
+        if let scroll = view as? NSScrollView, scroll.bounds.height > 100 { return scroll }
+        for child in view.subviews { if let scroll = cardScrollView(in: child) { return scroll } }
         return nil
     }
 

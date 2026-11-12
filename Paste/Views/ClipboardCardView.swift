@@ -13,7 +13,7 @@ struct ClipboardCardView: View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(entry.kind.title).font(.system(size: 12, weight: .semibold))
+                    Text(entry.customTitle?.isEmpty == false ? entry.title : entry.kind.title).lineLimit(1).font(.system(size: 12, weight: .semibold))
                     Text(entry.capturedAt, style: .relative).font(.system(size: 9)).opacity(0.85).lineLimit(1)
                 }
                 Spacer(minLength: 0)
@@ -55,12 +55,30 @@ struct ClipboardCardView: View {
         .shadow(color: .black.opacity(selected ? 0.12 : 0.05), radius: selected ? 8 : 3, y: 3)
         .onHover { hovering = $0 }
         .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: selected)
+        .onDrag { NSItemProvider(object: entry.id.uuidString as NSString) }
+        .onDrop(of: [.text], isTargeted: nil) { providers in
+            guard let board = state.pinboards.first(where: { $0.id == state.selectedPinboardID }) else { return false }
+            return state.acceptCardDrop(providers, to: board, before: entry.id)
+        }
         .contextMenu {
             Button("预览") { state.previewID = entry.id }
             Button("粘贴到原应用") { state.paste(entry) }
             if entry.kind == .text || entry.kind == .link { Button("粘贴为纯文本") { state.paste(entry) } }
             Button("复制") { state.copy(entry) }
             Button(entry.isFavorite ? "取消收藏" : "收藏") { state.toggleFavorite(entry) }
+            Menu("固定到分类板") {
+                ForEach(state.pinboards) { board in
+                    let pinned = (entry.pinboardIDs ?? []).contains(board.id)
+                    Button { state.pin(entry, to: board, remove: pinned) } label: {
+                        if pinned { Label(board.name, systemImage: "checkmark") } else { Text(board.name) }
+                    }
+                }
+                Button("新建分类板…") { state.boardEditor = Pinboard(name: "") }
+            }
+            if entry.kind == .text || entry.kind == .link {
+                Button("编辑…") { state.textEditor = TextEditRequest(entryID: entry.id, text: entry.text) }
+            }
+            Button("重命名…") { state.renameEntry = entry }
             Divider()
             Button("删除", role: .destructive) { state.remove(entry) }
         }

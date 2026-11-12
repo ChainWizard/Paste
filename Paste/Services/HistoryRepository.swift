@@ -3,14 +3,16 @@ import Foundation
 /// The actor serializes all decoding and disk operations. Failed commits leave memory and prior history intact.
 actor HistoryRepository {
     private struct Archive: Codable {
-        var version = 1
+        var version = 2
         var entries: [ClipboardEntry]
         var policy: HistoryPolicy?
+        var pinboards: [Pinboard]?
     }
     nonisolated let directory: URL
     nonisolated var assetsDirectory: URL { directory.appendingPathComponent("Images", isDirectory: true) }
     private var archiveURL: URL { directory.appendingPathComponent("history.json") }
     private var entries: [ClipboardEntry] = []
+    private var pinboards: [Pinboard] = []
     private var revision = 0
     private var loaded = false
     private var currentPolicy = HistoryPolicy()
@@ -28,7 +30,7 @@ actor HistoryRepository {
         let archive: Archive
         if fileManager.fileExists(atPath: archiveURL.path) {
             archive = try JSONDecoder().decode(Archive.self, from: Data(contentsOf: archiveURL))
-            guard archive.version == 1 else { throw HistoryFailure.unsupportedVersion }
+            guard [1, 2].contains(archive.version) else { throw HistoryFailure.unsupportedVersion }
             guard Set(archive.entries.map(\.id)).count == archive.entries.count,
                   archive.entries.allSatisfy({ $0.byteCount >= 0 && $0.byteCount <= 100_000_000 }) else {
                 throw HistoryFailure.invalidArchive
@@ -39,6 +41,22 @@ actor HistoryRepository {
         try fileManager.createDirectory(at: assetsDirectory, withIntermediateDirectories: true)
         try fileManager.setAttributes([.posixPermissions: 0o700], ofItemAtPath: directory.path)
         try fileManager.setAttributes([.posixPermissions: 0o700], ofItemAtPath: assetsDirectory.path)
+        let restoredBoards = archive.pinboards ?? []
+        guard Set(restoredBoards.map(\.id)).count == restoredBoards.count else { throw HistoryFailure.invalidArchive }
+        let boardIDs = Set(restoredBoards.map(\.id))
+        guard archive.entries.allSatisfy({ Set($0.pinboardIDs ?? []).isSubset(of: boardIDs) }) else { throw HistoryFailure.invalidArchive }
+        guard restoredBoards.allSatisfy({ board in
+            let members = Set(archive.entries.filter { ($0.pinboardIDs ?? []).contains(board.id) }.map(\.id))
+            return Set(board.order).count == board.order.count && Set(board.order) == members
+        }) else { throw HistoryFailure.invalidArchive }
+        if archive.version == 1, fileManager.fileExists(atPath: archiveURL.path) {
+            let backup = directory.appendingPathComponent("history-v1-backup.json")
+            if !fileManager.fileExists(atPath: backup.path) {
+                try fileManager.copyItem(at: archiveURL, to: backup)
+                try fileManager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: backup.path)
+            }
+        }
+        pinboards = restoredBoards
         entries = archive.entries
         currentPolicy = restoredPolicy
         loaded = true
@@ -107,13 +125,13 @@ actor HistoryRepository {
     }
 
     func remove(_ id: UUID) throws -> HistorySnapshot { try commit(entries.filter { $0.id != id }) }
-    func clear(includeFavorites: Bool) throws -> HistorySnapshot { try commit(includeFavorites ? [] : entries.filter(\.isFavorite)) }
+    func clear(includeFavorites: Bool) throws -> HistorySnapshot { try commit(includeFavorites ? [] : entries.filter(\.isProtected)) }
     func enforce(_ override: HistoryPolicy? = nil, now: Date = Date()) throws -> HistorySnapshot {
         let policy = override ?? currentPolicy
         guard loaded else { throw HistoryFailure.notLoaded }
         try policy.validate()
         let next = HistoryRetention.retained(entries, policy: policy, now: now)
-        return next == entries ? HistorySnapshot(entries: entries, revision: revision, policy: currentPolicy) : try commit(next)
+        return next == entries ? HistorySnapshot(entries: entries, revision: revision, policy: currentPolicy, pinboards: pinboards) : try commit(next)
     }
 
     func updatePolicy(_ policy: HistoryPolicy, now: Date = Date()) throws -> HistorySnapshot {
@@ -124,18 +142,91 @@ actor HistoryRepository {
         return try commit(next, policy: policy)
     }
 
-    private func commit(_ next: [ClipboardEntry], policy: HistoryPolicy? = nil) throws -> HistorySnapshot {
+    func savePinboard(_ board: Pinboard) throws -> HistorySnapshot {
+        var value = board
+        value.name = String(board.name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(60))
+        guard !value.name.isEmpty, Pinboard.colors.contains(value.color) else { throw HistoryFailure.invalidArchive }
+        var next = pinboards
+        if let index = next.firstIndex(where: { $0.id == value.id }) { value.order = next[index].order; next[index] = value }
+        else { next.append(value) }
+        return try commit(entries, boards: next)
+    }
+
+    func removePinboard(_ id: UUID) throws -> HistorySnapshot {
+        let next = entries.map { entry in
+            var value = entry; value.pinboardIDs?.removeAll { $0 == id }; return value
+        }
+        // Removing a board preserves its contents in history until normal retention runs.
+        return try commit(next, boards: pinboards.filter { $0.id != id })
+    }
+
+    func movePinboard(_ id: UUID, by offset: Int) throws -> HistorySnapshot {
+        var next = pinboards
+        if let index = next.firstIndex(where: { $0.id == id }) {
+            let item = next.remove(at: index)
+            next.insert(item, at: max(0, min(next.count, index + offset)))
+        }
+        return try commit(entries, boards: next)
+    }
+
+    func pin(_ id: UUID, to boardID: UUID, before: UUID? = nil, remove: Bool = false) throws -> HistorySnapshot {
+        guard let boardIndex = pinboards.firstIndex(where: { $0.id == boardID }),
+              let entryIndex = entries.firstIndex(where: { $0.id == id }) else { throw HistoryFailure.invalidArchive }
+        var next = entries, boards = pinboards
+        var ids = next[entryIndex].pinboardIDs ?? []
+        ids.removeAll { $0 == boardID }
+        boards[boardIndex].order.removeAll { $0 == id }
+        if !remove {
+            ids.append(boardID)
+            let position = before.flatMap { boards[boardIndex].order.firstIndex(of: $0) } ?? boards[boardIndex].order.count
+            boards[boardIndex].order.insert(id, at: position)
+        }
+        next[entryIndex].pinboardIDs = ids
+        return try commit(next, boards: boards)
+    }
+
+    func rename(_ id: UUID, title: String) throws -> HistorySnapshot {
+        var next = entries
+        if let index = next.firstIndex(where: { $0.id == id }) {
+            next[index].customTitle = String(title.trimmingCharacters(in: .whitespacesAndNewlines).prefix(160))
+        }
+        return try commit(next)
+    }
+
+    func editText(_ id: UUID, text: String) throws -> HistorySnapshot {
+        guard let index = entries.firstIndex(where: { $0.id == id }), [.text, .link].contains(entries[index].kind) else { throw HistoryFailure.invalidArchive }
+        let data = Data(text.utf8)
+        guard !text.isEmpty, data.count <= 1_048_576 else { throw HistoryFailure.contentTooLarge }
+        var next = entries
+        next[index].text = text
+        next[index].kind = ClipboardEntry.textKind(text)
+        next[index].byteCount = data.count
+        next[index].fingerprint = ClipboardEntry.digest(kind: next[index].kind, data: data)
+        try HistoryRetention.validateFavorites(next, policy: currentPolicy)
+        let retained = HistoryRetention.retained(next, policy: currentPolicy, now: .now)
+        guard retained.contains(where: { $0.id == id }) else { throw HistoryFailure.storageFull }
+        return try commit(retained)
+    }
+
+    private func commit(_ next: [ClipboardEntry], policy: HistoryPolicy? = nil, boards: [Pinboard]? = nil) throws -> HistorySnapshot {
         guard loaded else { throw HistoryFailure.notLoaded }
         let nextPolicy = policy ?? currentPolicy
-        let data = try JSONEncoder().encode(Archive(entries: next, policy: nextPolicy))
+        let survivingIDs = Set(next.map(\.id))
+        let nextBoards = (boards ?? pinboards).map { board in
+            var clean = board
+            clean.order = board.order.filter { survivingIDs.contains($0) }
+            return clean
+        }
+        let data = try JSONEncoder().encode(Archive(entries: next, policy: nextPolicy, pinboards: nextBoards))
         try data.write(to: archiveURL, options: .atomic)
         try? fileManager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: archiveURL.path)
         let surviving = Set(next.map(\.id))
         for entry in entries where entry.kind == .image && !surviving.contains(entry.id) { removeImages(for: entry.id) }
         entries = next
+        pinboards = nextBoards
         currentPolicy = nextPolicy
         revision += 1
-        return HistorySnapshot(entries: entries, revision: revision, policy: currentPolicy)
+        return HistorySnapshot(entries: entries, revision: revision, policy: currentPolicy, pinboards: pinboards)
     }
 
     private func writeImage(_ data: Data, to url: URL) throws {
