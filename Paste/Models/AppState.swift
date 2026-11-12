@@ -348,9 +348,21 @@ final class AppState: ObservableObject {
         let index = scopes.firstIndex(of: selectedPinboardID) ?? 0
         selectScope(scopes[(index + offset + scopes.count) % scopes.count])
     }
+    func beginBoardCreation() {
+        commitBoardEditing()
+        searchExpanded = false; query = ""
+        boardEditor = Pinboard(name: "未命名", color: Pinboard.colors[pinboards.count % Pinboard.colors.count])
+    }
+    func commitBoardEditing() {
+        guard var board = boardEditor else { return }
+        board.name = board.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        if board.name.isEmpty { board.name = "未命名" }
+        boardEditor = nil
+        savePinboard(board)
+    }
     func savePinboard(_ board: Pinboard) {
         submit({ [repository] in try await repository.savePinboard(board) }, onSuccess: { [weak self] in
-            self?.boardEditor = nil; self?.selectScope(board.id)
+            self?.selectScope(board.id)
         })
     }
     func removePinboard(_ board: Pinboard) {

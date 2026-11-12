@@ -76,7 +76,7 @@ struct ClipboardCardView: View {
                     }
                 }
                 Divider()
-                Button("新建分类板…") { state.boardEditor = Pinboard(name: "") }
+                Button("新建分类板…") { state.beginBoardCreation() }
             }
             Button("预览") { state.previewID = entry.id }
         }

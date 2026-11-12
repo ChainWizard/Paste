@@ -40,7 +40,6 @@ struct ClipboardPanelView: View {
                 }
             }
         }
-        .sheet(item: $state.boardEditor) { board in BoardEditor(state: state, board: board) }
         .sheet(item: $state.textEditor) { request in TextItemEditor(state: state, request: request) }
         .sheet(item: $state.renameEntry) { entry in ItemNameEditor(state: state, entry: entry) }
         .alert(deletion?.title ?? "确认删除？",
@@ -89,7 +88,7 @@ struct ClipboardPanelView: View {
                         Button("收藏") { state.selectScope(favorites: true) }
                         ForEach(state.pinboards) { board in Button(board.name) { state.selectScope(board.id) } }
                         Divider()
-                        Button("新建分类板…") { state.boardEditor = Pinboard(name: "") }
+                        Button("新建分类板…") { state.beginBoardCreation() }
                     } label: {
                         if searching { Image(systemName: "clock.arrow.circlepath") }
                         else { Text(state.selectedPinboardID.flatMap { id in state.pinboards.first { $0.id == id }?.name } ?? (state.favoritesOnly ? "收藏" : "剪贴板")) }
@@ -99,12 +98,13 @@ struct ClipboardPanelView: View {
                         HStack(spacing: 8) {
                             scopeButton("剪贴板", symbol: "clock.arrow.circlepath", favorite: false)
                             if state.favoritesOnly { scopeButton("收藏", symbol: "star", favorite: true) }
-                            ForEach(state.pinboards) { board in boardTab(board) }
+                            ForEach(state.pinboards.filter { $0.id != state.boardEditor?.id }) { board in boardTab(board) }
                         }.padding(.horizontal, 3).background(HiddenNativeScrollIndicators().frame(width: 0, height: 0).accessibilityHidden(true))
                     }.frame(width: boardStripWidth, height: 30)
                 }
+                if let board = state.boardEditor { inlineBoardTitle(board) }
                 if !searching {
-                    Button { state.boardEditor = Pinboard(name: "") } label: { Image(systemName: "plus").font(.system(size: 15, weight: .light)) }
+                    Button { state.beginBoardCreation() } label: { Image(systemName: "plus").font(.system(size: 15, weight: .light)) }
                         .help("新建分类板 · ⇧⌘N")
                 }
             }
@@ -177,6 +177,16 @@ struct ClipboardPanelView: View {
     private var sources: [(String, String)] {
         Dictionary(state.entries.map { ($0.source.bundleID ?? $0.source.name, $0.source.name) }, uniquingKeysWith: { a, _ in a }).sorted { $0.value < $1.value }.map { ($0.key, $0.value) }
     }
+    private func inlineBoardTitle(_ board: Pinboard) -> some View {
+        HStack(spacing: 5) {
+            Circle().fill(boardColor(board.color)).frame(width: 11, height: 11)
+            InlineBoardNameField(state: state, boardID: board.id)
+                .frame(width: min(160, max(48, CGFloat(board.name.count * 13))), height: 22)
+        }.padding(.horizontal, 8).padding(.vertical, 3)
+            .background(Color.primary.opacity(0.08), in: Capsule())
+            .overlay(Capsule().strokeBorder(Color.accentColor.opacity(0.65), lineWidth: 2))
+            .id(board.id)
+    }
     private func boardTab(_ board: Pinboard) -> some View {
         Button { state.selectScope(board.id) } label: {
             HStack(spacing: 5) {
@@ -187,7 +197,14 @@ struct ClipboardPanelView: View {
         }.buttonStyle(.plain)
             .onDrop(of: [.text], isTargeted: nil) { state.acceptCardDrop($0, to: board) }
             .contextMenu {
-                Button("编辑名称与颜色…") { state.boardEditor = board }
+                Button("重命名") { state.searchExpanded = false; state.query = ""; state.boardEditor = board }
+                Menu("颜色") {
+                    ForEach(Pinboard.colors, id: \.self) { color in
+                        Button { var changed = board; changed.color = color; state.savePinboard(changed) } label: {
+                            Label(["blue": "蓝色", "red": "红色", "orange": "橙色", "green": "绿色", "purple": "紫色", "pink": "粉色"][color] ?? color, systemImage: board.color == color ? "checkmark.circle.fill" : "circle.fill")
+                        }
+                    }
+                }
                 Button("向左移动") { state.movePinboard(board, by: -1) }
                 Button("向右移动") { state.movePinboard(board, by: 1) }
                 Divider()
@@ -273,28 +290,65 @@ func boardColor(_ name: String) -> Color {
     switch name { case "red": .red; case "orange": .orange; case "green": .green; case "purple": .purple; case "pink": .pink; default: .blue }
 }
 
-private struct BoardEditor: View {
+private struct InlineBoardNameField: NSViewRepresentable {
     @ObservedObject var state: AppState
-    @State var board: Pinboard
-    var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            Text("分类板").font(.system(size: 15, weight: .semibold))
-            TextField("名称", text: $board.name).textFieldStyle(.roundedBorder)
-            HStack(spacing: 12) {
-                ForEach(Pinboard.colors, id: \.self) { color in
-                    Button { board.color = color } label: {
-                        Circle().fill(boardColor(color)).frame(width: 24, height: 24)
-                            .overlay { if board.color == color { Image(systemName: "checkmark").foregroundStyle(.white) } }
-                    }.buttonStyle(.plain).accessibilityLabel(color)
-                }
+    let boardID: UUID
+    func makeCoordinator() -> Coordinator { Coordinator(state: state, boardID: boardID) }
+    func makeNSView(context: Context) -> TitleField {
+        let field = TitleField()
+        field.stringValue = state.boardEditor?.name ?? "未命名"
+        field.placeholderString = "未命名"
+        field.isBordered = false; field.isBezeled = false; field.drawsBackground = false
+        field.focusRingType = .none
+        field.font = .systemFont(ofSize: 12, weight: .medium)
+        field.delegate = context.coordinator
+        field.setAccessibilityLabel("分类板名称")
+        return field
+    }
+    func updateNSView(_ field: TitleField, context: Context) {
+        // AppKit owns the field editor and marked text during Chinese composition.
+    }
+    final class TitleField: NSTextField {
+        private var focused = false
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            guard window != nil, !focused else { return }
+            focused = true
+            DispatchQueue.main.async { [weak self] in
+                guard let self, let window = self.window, window.canBecomeKey else { return }
+                self.selectText(nil)
             }
-            Text("拖入卡片或使用右键固定。分类板中的内容不会随普通历史清理。").font(.footnote).foregroundStyle(.secondary)
-            if let message = state.message { Text(message).font(.footnote).foregroundStyle(.orange) }
-            HStack { Button("取消") { state.boardEditor = nil }.keyboardShortcut(.cancelAction); Spacer()
-                Button("保存") { state.savePinboard(board) }.keyboardShortcut(.defaultAction)
-                    .disabled(board.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        }
+    }
+    final class Coordinator: NSObject, NSTextFieldDelegate {
+        let state: AppState
+        let boardID: UUID
+        init(state: AppState, boardID: UUID) { self.state = state; self.boardID = boardID }
+        func controlTextDidChange(_ notification: Notification) {
+            guard state.boardEditor?.id == boardID, let field = notification.object as? NSTextField,
+                  (field.currentEditor() as? NSTextView)?.hasMarkedText() != true else { return }
+            state.boardEditor?.name = field.stringValue
+        }
+        func controlTextDidEndEditing(_ notification: Notification) {
+            guard state.boardEditor?.id == boardID else { return }
+            if let field = notification.object as? NSTextField { state.boardEditor?.name = field.stringValue }
+            state.commitBoardEditing()
+        }
+        func control(_ control: NSControl, textView: NSTextView, doCommandBy command: Selector) -> Bool {
+            guard !textView.hasMarkedText() else { return false }
+            if command == #selector(NSResponder.insertNewline(_:)) {
+                state.boardEditor?.name = textView.string
+                state.commitBoardEditing()
+                control.window?.makeFirstResponder(control.window?.contentView)
+                return true
             }
-        }.padding(20).frame(width: 340).onAppear { state.message = nil }
+            if command == #selector(NSResponder.cancelOperation(_:)) {
+                state.boardEditor = nil
+                control.window?.makeFirstResponder(control.window?.contentView)
+                return true
+            }
+            return false
+        }
     }
 }
 

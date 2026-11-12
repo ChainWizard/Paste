@@ -92,6 +92,18 @@ enum NativeUITest {
             }
             expect(panel.contentView?.bounds.width == CGFloat(width), "\(name) frame")
         }
+        state.beginBoardCreation()
+        expect(state.boardEditor?.name == "未命名" && panel.attachedSheet == nil, "new board uses inline untitled draft without a sheet")
+        try await Task.sleep(for: .milliseconds(100))
+        try render(panel, to: output.appendingPathComponent("panel-inline-board.png"))
+        let cancelBoard = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: panel.windowNumber, context: nil, characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}", isARepeat: false, keyCode: 53)!
+        expect(controller.handleKey(cancelBoard) && state.boardEditor == nil && state.pinboards.isEmpty, "escape cancels inline creation without saving a board")
+        state.beginBoardCreation()
+        state.boardEditor?.name = "  内联中文标题  "
+        state.commitBoardEditing(); await state.waitForPendingOperations()
+        let inlineBoard = state.pinboards.first!
+        expect(inlineBoard.name == "内联中文标题" && state.selectedPinboardID == inlineBoard.id && state.boardEditor == nil, "inline board title is trimmed persisted and selected")
+        state.removePinboard(inlineBoard); await state.waitForPendingOperations()
         let boardFixture = Pinboard(name: "常用片段", color: "purple")
         state.savePinboard(boardFixture); await state.waitForPendingOperations()
         expect(state.selectedPinboardID == boardFixture.id && state.filteredEntries.isEmpty, "new board selects empty scope")
@@ -247,7 +259,7 @@ enum NativeUITest {
         controller.hide(animated: false)
         failures += try await NativeSettingsTest.run()
         failures += try await checkPanelInteractions(output: output)
-        let report: [String: Any] = ["passed": failures.isEmpty, "failures": failures, "fixtureOnly": true, "checks": 92, "screens": NSScreen.screens.count, "accessibilityGranted": state.accessibilityGranted]
+        let report: [String: Any] = ["passed": failures.isEmpty, "failures": failures, "fixtureOnly": true, "checks": 97, "screens": NSScreen.screens.count, "accessibilityGranted": state.accessibilityGranted]
         let data = try JSONSerialization.data(withJSONObject: report, options: [.prettyPrinted, .sortedKeys])
         try data.write(to: output.appendingPathComponent("verification.json"))
         print(String(data: data, encoding: .utf8)!)
@@ -314,6 +326,11 @@ enum NativeUITest {
         expect(!controller.panel.isVisible && board.string(forType: .string) == state.entries.first?.text, "quick paste in clipboard mode copies then hides")
         controller.show(animated: false)
         state.copyOnly = false
+        state.pasteTarget = nil
+        expect(controller.handleKey(quickPaste), "command digit copies even with automatic-paste destination selected")
+        for _ in 0..<200 { if !state.isCopying { break }; try await Task.sleep(for: .milliseconds(10)) }
+        expect(!controller.panel.isVisible && board.string(forType: .string) == state.entries.first?.text, "command digit hides without requiring a paste target or accessibility")
+        controller.show(animated: false)
         let dockScreen = NSRect(x: -1600, y: 200, width: 1600, height: 900)
         let dockVisible = NSRect(x: -1520, y: 280, width: 1520, height: 796)
         expect(PanelGeometry.area(screen: dockScreen, visible: dockVisible, placement: .bottom) == dockScreen, "bottom ignores side and bottom Dock reservation")
@@ -331,8 +348,13 @@ enum NativeUITest {
         expect(controller.panel.isVisible, "click inside panel preserves it")
         state.boardEditor = Pinboard(name: "Fixture")
         controller.handleOutsideClick(at: NSPoint(x: -100_000, y: -100_000))
-        expect(controller.panel.isVisible, "editing a board protects against outside dismissal")
-        state.boardEditor = nil
+        try await Task.sleep(for: .milliseconds(300))
+        await state.waitForPendingOperations()
+        expect(!controller.panel.isVisible && state.boardEditor == nil && state.pinboards.contains { $0.name == "Fixture" }, "outside click commits inline title and dismisses panel")
+        if let created = state.pinboards.first(where: { $0.name == "Fixture" }) {
+            state.removePinboard(created); await state.waitForPendingOperations()
+        }
+        controller.show(animated: false)
         state.previewSelected(); try await Task.sleep(for: .milliseconds(100))
         if let preview = controller.previewWindow {
             controller.handleOutsideClick(at: NSPoint(x: preview.frame.midX, y: preview.frame.midY), eventWindow: preview)

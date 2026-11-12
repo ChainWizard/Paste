@@ -250,6 +250,7 @@ final class ClipboardPanelController: NSObject, NSWindowDelegate {
     }
 
     func hide(animated: Bool = true, cancelPaste: Bool = true) {
+        state.commitBoardEditing()
         stopOutsideClickMonitoring()
         state.searchExpanded = false
         state.searchFocused = false
@@ -296,7 +297,7 @@ final class ClipboardPanelController: NSObject, NSWindowDelegate {
 
     func handleOutsideClick(at location: NSPoint, eventWindow: NSWindow? = nil) {
         guard panel.isVisible, !isHiding, trackingMenus == 0,
-              panel.attachedSheet == nil, state.boardEditor == nil, state.textEditor == nil,
+              panel.attachedSheet == nil, state.textEditor == nil,
               state.renameEntry == nil, state.boardRemoval == nil, state.clearRequest == nil else { return }
         if let eventWindow {
             var owner: NSWindow? = eventWindow
@@ -311,6 +312,14 @@ final class ClipboardPanelController: NSObject, NSWindowDelegate {
     }
 
     func handleKey(_ event: NSEvent) -> Bool {
+        if state.boardEditor != nil {
+            if event.keyCode == 53, (panel.firstResponder as? NSTextView)?.hasMarkedText() != true {
+                state.boardEditor = nil
+                panel.makeFirstResponder(panel.contentView)
+                return true
+            }
+            return false // Keep editing, navigation and IME input inside the inline title field.
+        }
         guard state.clearRequest == nil, state.boardEditor == nil, state.textEditor == nil, state.renameEntry == nil, state.boardRemoval == nil else { return false }
         let editor = panel.firstResponder as? NSTextView
         if editor?.hasMarkedText() == true { return false }
@@ -338,7 +347,7 @@ final class ClipboardPanelController: NSObject, NSWindowDelegate {
         if quickPaste, let index = quickIndex {
             if !event.isARepeat, !state.isSearching, !state.isCopying, state.filteredEntries.indices.contains(index) {
                 let entry = state.filteredEntries[index]; state.selectedID = entry.id
-                state.paste(entry, plainText: modifiers.contains(plainFlags))
+                copyAndHide(entry, plainText: modifiers.contains(plainFlags))
             }
             return true
         }
@@ -348,7 +357,7 @@ final class ClipboardPanelController: NSObject, NSWindowDelegate {
         }
         if flags.contains(.command) {
             if event.charactersIgnoringModifiers == "n", modifiers == .command || modifiers == [.command, .shift] {
-                if modifiers.contains(.shift) { state.boardEditor = Pinboard(name: "") }
+                if modifiers.contains(.shift) { state.beginBoardCreation() }
                 else { state.textEditor = TextEditRequest() }
                 return true
             }
@@ -363,11 +372,7 @@ final class ClipboardPanelController: NSObject, NSWindowDelegate {
             if !editing, event.charactersIgnoringModifiers == "c", !state.isSearching,
                flags.intersection([.command, .shift, .control, .option]) == .command,
                let entry = state.selectedEntry {
-                let generation = animationGeneration
-                state.copy(entry, onSuccess: { [weak self] in
-                    guard let self, self.panel.isVisible, generation == self.animationGeneration else { return }
-                    self.hide()
-                })
+                copyAndHide(entry)
                 return true
             }
             return false
@@ -390,6 +395,14 @@ final class ClipboardPanelController: NSObject, NSWindowDelegate {
             }
             return false
         }
+    }
+
+    private func copyAndHide(_ entry: ClipboardEntry, plainText: Bool = false) {
+        let generation = animationGeneration
+        state.copy(entry, plainText: plainText, onSuccess: { [weak self] in
+            guard let self, self.panel.isVisible, generation == self.animationGeneration else { return }
+            self.hide(animated: false)
+        })
     }
 
     func focusSearch() {

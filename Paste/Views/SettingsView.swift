@@ -70,7 +70,7 @@ struct SettingsView: View {
         .alert("重置键盘快捷键？", isPresented: $resetShortcuts) {
             Button("取消", role: .cancel) {}
             Button("重置") { state.resetPanelShortcuts() }
-        } message: { Text("唤起快捷键、分类板切换、快速粘贴和纯文本修饰键将恢复默认。") }
+        } message: { Text("唤起快捷键、分类板切换、快速复制和纯文本修饰键将恢复默认。") }
     }
 
     private var general: some View {
@@ -166,9 +166,9 @@ struct SettingsView: View {
                 }
             }
             SettingsGroup {
-                PreferenceRow(title: "快速粘贴") {
+                PreferenceRow(title: "快速复制") {
                     HStack {
-                        Picker("快速粘贴修饰键", selection: $state.quickPasteModifier) { ForEach([PasteModifier.command, .option, .control].filter { $0 != state.plainTextModifier }, id: \.self) { Text($0.title).tag($0) } }
+                        Picker("快速复制修饰键", selection: $state.quickPasteModifier) { ForEach([PasteModifier.command, .option, .control].filter { $0 != state.plainTextModifier }, id: \.self) { Text($0.title).tag($0) } }
                         Text("+ 1…9")
                     }
                 }
