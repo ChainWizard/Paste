@@ -12,6 +12,8 @@
 
 完整任务及验收条件见 [开发任务清单](DEVELOPMENT_TASKS.md)。
 
+后续规划已加入 [iPhone / iPad 客户端](Docs/IOS_IPADOS_REQUIREMENTS.md)及可选 [iCloud 多设备同步](Docs/ICLOUD_SYNC_REQUIREMENTS.md)。这些目前仅完成需求记录，当前应用仍为本地版本。
+
 ## 界面设计
 
 原生界面采用通透面板、彩色卡片顶部与来源图标，设置使用侧栏及圆角分组，首次使用提供四步引导。应用使用独立的蓝紫色叠卡图标。
