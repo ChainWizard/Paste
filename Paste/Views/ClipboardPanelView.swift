@@ -10,43 +10,41 @@ struct ClipboardPanelView: View {
         GeometryReader { geometry in
             let compact = geometry.size.width < 760
             VStack(spacing: 0) {
-                HStack(spacing: 14) {
-                    if !compact { Label("Paste", systemImage: "clipboard").font(.system(size: 17, weight: .semibold)) }
-                    Picker("内容范围", selection: $state.favoritesOnly) {
-                        Text("历史").tag(false)
-                        Text("收藏").tag(true)
-                    }.pickerStyle(.segmented).frame(width: compact ? 112 : 140).labelsHidden()
-                    Spacer(minLength: 0)
-                    SearchField(text: $state.query, onReady: searchReady).frame(maxWidth: 260).frame(height: 26)
-                    Button(action: close) { Image(systemName: "xmark") }.help("关闭面板 · Esc").accessibilityLabel("关闭面板")
-                }.buttonStyle(.borderless).padding(.horizontal, 20).padding(.top, 18).padding(.bottom, 12)
-                HStack(spacing: compact ? 2 : 6) {
+                HStack(spacing: compact ? 8 : 14) {
                     if !compact {
-                        Text("\(state.favoritesOnly ? "已收藏" : "最近复制") · \(state.filteredEntries.count) 项")
-                            .font(.system(size: 11)).foregroundStyle(.secondary)
-                        Spacer()
+                        BrandIcon(size: 28)
+                        Text("Paste").font(.system(size: 13, weight: .semibold))
+                        Spacer(minLength: 8)
                     }
-                    ForEach(["全部", "文本", "链接", "图片", "文件"], id: \.self) { filter in
-                        Button { state.contentFilter = filter } label: {
-                            Text(filter).font(.system(size: 11)).padding(.horizontal, 11).padding(.vertical, 4)
-                                .background(state.contentFilter == filter ? Color.primary.opacity(0.08) : .clear, in: RoundedRectangle(cornerRadius: 6))
-                        }.buttonStyle(.plain).accessibilityAddTraits(state.contentFilter == filter ? .isSelected : [])
+                    HStack(spacing: 4) {
+                        scopeButton("历史", symbol: "clock.arrow.circlepath", favorite: false)
+                        scopeButton("收藏", symbol: "star", favorite: true)
                     }
-                    if compact { Spacer(minLength: 0) }
-                    if state.unseenCount > 0 {
-                        Button("\(state.unseenCount) 条新记录") { state.beginBrowsing() }
-                            .font(.system(size: 11)).buttonStyle(.borderless)
-                    }
-                    if state.isSearching { ProgressView().controlSize(.mini) }
-                }.padding(.horizontal, 20)
+                    Menu {
+                        ForEach(["全部", "文本", "链接", "图片", "文件"], id: \.self) { filter in
+                            Button { state.contentFilter = filter } label: {
+                                if state.contentFilter == filter { Label(filter, systemImage: "checkmark") }
+                                else { Text(filter) }
+                            }
+                        }
+                    } label: {
+                        if compact { Image(systemName: "line.3.horizontal.decrease.circle") }
+                        else { Text(state.contentFilter == "全部" ? "所有类型" : state.contentFilter) }
+                    }.menuStyle(.borderlessButton).fixedSize().help("筛选内容类型").accessibilityLabel("内容类型：\(state.contentFilter)")
+                    if !compact { Spacer(minLength: 8) }
+                    SearchField(text: $state.query, onReady: searchReady)
+                        .frame(minWidth: 70, maxWidth: compact ? .infinity : 240).frame(height: 27)
+                    Button(action: close) { Image(systemName: "xmark").font(.system(size: 12)).frame(width: 24, height: 28) }
+                        .help("关闭面板 · Esc").accessibilityLabel("关闭面板")
+                }.buttonStyle(.borderless).padding(.horizontal, compact ? 16 : 22).frame(height: 54)
                 if state.filteredEntries.isEmpty {
                     emptyState.frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     ScrollViewReader { proxy in
                         ScrollView(.horizontal) {
-                            LazyHStack(spacing: 12) {
+                            LazyHStack(spacing: 14) {
                                 ForEach(state.filteredEntries) { entry in ClipboardCardView(entry: entry, state: state).id(entry.id) }
-                            }.padding(.horizontal, 20).padding(.vertical, 10)
+                            }.padding(.horizontal, 20).padding(.vertical, 12)
                                 .background(HiddenNativeScrollIndicators().frame(width: 0, height: 0).accessibilityHidden(true))
                         }.scrollIndicators(.hidden)
                         .onChange(of: state.selectedID) { _, id in
@@ -56,8 +54,12 @@ struct ClipboardPanelView: View {
                         }
                     }
                 }
-                Divider()
                 HStack(spacing: 12) {
+                    if state.isSearching { ProgressView().controlSize(.mini) }
+                    else { Text("\(state.filteredEntries.count) 项").foregroundStyle(.secondary) }
+                    if state.unseenCount > 0 {
+                        Button("\(state.unseenCount) 条新记录") { state.beginBrowsing() }
+                    }
                     Button(state.accessibilityGranted ? "粘贴 ↵" : "复制 ↵") { if let entry = state.selectedEntry { state.paste(entry) } }
                         .disabled(state.selectedEntry == nil || state.isCopying || state.isSearching)
                     Button("预览") { state.previewSelected() }.disabled(state.selectedEntry == nil).help("预览 · 空格")
@@ -66,14 +68,18 @@ struct ClipboardPanelView: View {
                         Button { state.message = nil } label: { Image(systemName: "xmark.circle") }.accessibilityLabel("关闭提示")
                     }
                     Spacer(minLength: 0)
-                    if !compact && state.message == nil { Text(state.accessibilityGranted ? "粘贴到 \(state.pasteTarget?.name ?? "原应用")  ·  ⌘C 复制并收起  ·  ⌘⌫ 删除" : "← → 选择  ·  ⌘C 复制并收起  ·  ⌘⌫ 删除  ·  空格预览").foregroundStyle(.tertiary) }
-                    Label(state.isPaused ? "已暂停" : (state.isReady ? "仅本机" : "正在准备"), systemImage: state.isPaused ? "pause.circle" : "internaldrive")
-                        .foregroundStyle(.secondary).fixedSize()
-                }.buttonStyle(.borderless).font(.system(size: 11)).padding(.horizontal, 20).padding(.vertical, 12)
+                    if !compact && state.message == nil {
+                        Text("← → 选择   ⌘C 复制   ⌘⌫ 删除").foregroundStyle(.tertiary)
+                    }
+                    if !compact || state.isPaused {
+                        Label(state.isPaused ? "已暂停" : "仅本机", systemImage: state.isPaused ? "pause.circle" : "lock")
+                            .foregroundStyle(.secondary).fixedSize()
+                    }
+                }.buttonStyle(.borderless).font(.system(size: 10)).padding(.horizontal, 22).frame(height: 32)
             }
-            .background(Color(nsColor: .windowBackgroundColor))
+            .background(PanelMaterial())
             .clipShape(panelShape)
-            .overlay(panelShape.strokeBorder(.primary.opacity(0.1)))
+            .overlay(panelShape.strokeBorder(.white.opacity(0.18), lineWidth: 0.5))
         }
         .alert(state.clearRequest?.title ?? "清空历史？",
                isPresented: Binding(get: { state.clearRequest != nil }, set: { if !$0 { state.clearRequest = nil } }),
@@ -83,6 +89,13 @@ struct ClipboardPanelView: View {
         } message: { request in Text(request.explanation) }
     }
 
+    private func scopeButton(_ title: String, symbol: String, favorite: Bool) -> some View {
+        Button { state.favoritesOnly = favorite } label: {
+            Label(title, systemImage: symbol).font(.system(size: 11, weight: .medium))
+                .padding(.horizontal, 10).padding(.vertical, 6)
+                .background(state.favoritesOnly == favorite ? Color.primary.opacity(0.08) : .clear, in: Capsule())
+        }.buttonStyle(.plain).accessibilityAddTraits(state.favoritesOnly == favorite ? .isSelected : [])
+    }
     private var panelShape: UnevenRoundedRectangle {
         UnevenRoundedRectangle(topLeadingRadius: state.panelPlacement == .bottom ? 16 : 0,
                                bottomLeadingRadius: state.panelPlacement == .top ? 16 : 0,
@@ -116,7 +129,6 @@ struct ClipboardPanelView: View {
         return state.favoritesOnly ? "点击卡片上的星标，常用内容就会留在这里。" : "复制文本、链接、图片或文件，随时回到手边。"
     }
 }
-
 
 /// Keep native indicators disabled even when AppKit uses legacy/always-visible scrollers.
 private struct HiddenNativeScrollIndicators: NSViewRepresentable {

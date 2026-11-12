@@ -11,6 +11,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: NSStatusItem?
     private var panelController: ClipboardPanelController!
     private var settingsWindow: NSWindow?
+    private var onboardingWindow: NSWindow?
+    private var onboardingFlow: OnboardingFlow?
     private var pauseMenuItem: NSMenuItem?
     private var subscriptions = Set<AnyCancellable>()
 
@@ -42,7 +44,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.pauseMenuItem?.title = paused ? "恢复记录" : "暂停记录"
             self?.statusItem?.button?.toolTip = paused ? "Paste · 已暂停" : "Paste"
         }.store(in: &subscriptions)
-        if !isTesting { showInitialPanelIfNeeded(force: CommandLine.arguments.contains("--show-panel")) }
+        if !isTesting {
+            if CommandLine.arguments.contains("--show-onboarding") { showOnboarding() }
+            else { showInitialPanelIfNeeded(force: CommandLine.arguments.contains("--show-panel")) }
+        }
         if let index = CommandLine.arguments.firstIndex(of: "--performance-test"), CommandLine.arguments.count > index + 1, let directory = testDirectory {
             let output = URL(fileURLWithPath: CommandLine.arguments[index + 1], isDirectory: true)
             Task { @MainActor in
@@ -81,14 +86,40 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func showInitialPanelIfNeeded(force: Bool = false) {
-        guard force || !preferences.bool(forKey: "hasPresentedInitialPanel") else { return }
+        if force { panelController.show(); return }
+        guard !preferences.bool(forKey: OnboardingFlow.completedKey) else { return }
+        showOnboarding()
+    }
+
+    @objc private func showOnboarding() {
+        panelController.hide(animated: false)
+        if onboardingWindow == nil {
+            let flow = OnboardingFlow(state: state, finish: { [weak self] in self?.completeOnboarding() })
+            let window = utilityWindow(contentRect: NSRect(x: 0, y: 0, width: 640, height: 660),
+                                  styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
+            window.title = "欢迎使用 Paste"
+            window.titleVisibility = .hidden
+            window.titlebarAppearsTransparent = true
+            window.isReleasedWhenClosed = false
+            window.contentView = NSHostingView(rootView: OnboardingView(state: state, flow: flow))
+            window.center()
+            onboardingFlow = flow; onboardingWindow = window
+        }
+        if !CommandLine.arguments.contains("--smoke-test") { NSApp.activate(ignoringOtherApps: true) }
+        onboardingWindow?.makeKeyAndOrderFront(nil)
+    }
+
+    private func completeOnboarding() {
+        preferences.set(true, forKey: OnboardingFlow.completedKey)
+        onboardingWindow?.close()
+        onboardingWindow = nil; onboardingFlow = nil
         panelController.show()
-        preferences.set(true, forKey: "hasPresentedInitialPanel")
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         guard let panelController else { return false }
-        panelController.show()
+        if !preferences.bool(forKey: OnboardingFlow.completedKey) { showOnboarding() }
+        else { panelController.show() }
         return false
     }
 
@@ -96,6 +127,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let menu = NSMenu()
         let applicationItem = NSMenuItem()
         let applicationMenu = NSMenu()
+        let settingsItem = applicationMenu.addItem(withTitle: "设置…", action: #selector(showSettings), keyEquivalent: ",")
+        settingsItem.target = self
+        let guide = applicationMenu.addItem(withTitle: "使用指南…", action: #selector(showOnboarding), keyEquivalent: "")
+        guide.target = self
+        applicationMenu.addItem(.separator())
         applicationMenu.addItem(withTitle: "退出 Paste", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         applicationItem.submenu = applicationMenu
         menu.addItem(applicationItem)
@@ -111,7 +147,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func installStatusItem() {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        let image = NSImage(systemSymbolName: "clipboard", accessibilityDescription: "Paste 剪贴板")
+        let image = NSImage(systemSymbolName: "square.on.square", accessibilityDescription: "Paste 剪贴板")
         image?.isTemplate = true
         item.button?.image = image
         item.button?.toolTip = "Paste"
@@ -124,6 +160,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         pauseMenuItem = pause
         let settings = menu.addItem(withTitle: "设置…", action: #selector(showSettings), keyEquivalent: ",")
         settings.target = self
+        let guide = menu.addItem(withTitle: "使用指南…", action: #selector(showOnboarding), keyEquivalent: "")
+        guide.target = self
         menu.addItem(.separator())
         menu.addItem(withTitle: "退出 Paste", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         item.menu = menu
@@ -136,7 +174,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func showSettings() {
         panelController.hide(animated: false)
         if settingsWindow == nil {
-            let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 640, height: 440),
+            let window = utilityWindow(contentRect: NSRect(x: 0, y: 0, width: 780, height: 600),
                                   styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
             window.title = "Paste 设置"
             window.isReleasedWhenClosed = false
@@ -144,20 +182,41 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             window.center()
             settingsWindow = window
         }
-        NSApp.activate(ignoringOtherApps: true)
+        if !CommandLine.arguments.contains("--smoke-test") { NSApp.activate(ignoringOtherApps: true) }
         settingsWindow?.makeKeyAndOrderFront(nil)
+    }
+
+    private func utilityWindow(contentRect: NSRect, styleMask: NSWindow.StyleMask, backing: NSWindow.BackingStoreType, defer flag: Bool) -> NSWindow {
+        if CommandLine.arguments.contains("--smoke-test") {
+            return NativeTestWindow(contentRect: contentRect, styleMask: styleMask, backing: backing, defer: flag)
+        }
+        return NSWindow(contentRect: contentRect, styleMask: styleMask, backing: backing, defer: flag)
     }
 
     /// Exercises actual AppKit windows in an isolated process without touching the clipboard.
     private func runWindowSmokeTest() {
         var failures: [String] = []
+        panelController.panel.allowsKeyboardFocus = false
+        panelController.panel.ignoresMouseEvents = true
         showInitialPanelIfNeeded()
-        if !panelController.panel.isVisible || !preferences.bool(forKey: "hasPresentedInitialPanel") {
-            failures.append("first launch did not present panel")
+        if onboardingWindow?.isVisible != true || preferences.bool(forKey: OnboardingFlow.completedKey) {
+            failures.append("first launch did not present incomplete onboarding")
+        }
+        let initialGuide = onboardingWindow
+        onboardingWindow?.close()
+        showInitialPanelIfNeeded()
+        if onboardingWindow !== initialGuide || onboardingWindow?.isVisible != true {
+            failures.append("dismissed onboarding was not resumed")
+        }
+        completeOnboarding()
+        if !preferences.bool(forKey: OnboardingFlow.completedKey) || !panelController.panel.isVisible {
+            failures.append("completing onboarding did not save preference and open panel")
         }
         panelController.hide(animated: false)
         showInitialPanelIfNeeded()
-        if panelController.panel.isVisible { failures.append("subsequent launch unexpectedly presented panel") }
+        if panelController.panel.isVisible || onboardingWindow?.isVisible == true {
+            failures.append("completed onboarding reappeared on subsequent launch")
+        }
         panelController.show(animated: false)
         let panel = panelController.panel
         if !panel.isVisible { failures.append("panel did not open") }
@@ -191,7 +250,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if panel.title != "Paste 剪贴板" { failures.append("panel lacks accessible window title") }
         panelController.hide(animated: false)
         let report: [String: Any] = ["passed": failures.isEmpty, "failures": failures,
-                                   "screenCount": NSScreen.screens.count, "checks": 12]
+                                   "screenCount": NSScreen.screens.count, "checks": 14]
         if let data = try? JSONSerialization.data(withJSONObject: report, options: [.sortedKeys]),
            let json = String(data: data, encoding: .utf8) { print(json) }
         fflush(stdout)

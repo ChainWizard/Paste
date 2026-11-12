@@ -116,8 +116,8 @@ enum NativeUITest {
             if let window = controller.previewWindow { try render(window, to: output.appendingPathComponent("preview-\(kind.rawValue).png")) }
         }
         state.previewID = nil
-        for (section, name) in [("通用", "settings-general"), ("隐私", "settings-privacy"), ("存储", "settings-storage"), ("外观", "settings-appearance")] {
-            let settings = NativeTestWindow(contentRect: NSRect(x: 0, y: 0, width: 640, height: 440), styleMask: [.titled], backing: .buffered, defer: false)
+        for (section, name) in [("通用", "settings-general"), ("隐私", "settings-privacy"), ("存储", "settings-storage"), ("外观", "settings-appearance"), ("键盘快捷键", "settings-keyboard")] {
+            let settings = NativeTestWindow(contentRect: NSRect(x: 0, y: 0, width: 780, height: 600), styleMask: [.titled], backing: .buffered, defer: false)
             settings.isReleasedWhenClosed = false
             settings.contentView = NSHostingView(rootView: SettingsView(state: state, section: section))
             settings.center(); settings.orderFront(nil)
@@ -132,6 +132,33 @@ enum NativeUITest {
             }
             settings.close()
         }
+        var didFinishGuide = false
+        let flow = OnboardingFlow(state: state, finish: { didFinishGuide = true })
+        flow.advance()
+        expect(flow.step == .setup && !didFinishGuide, "welcome advances to setup without completion")
+        flow.retentionDays = 7
+        flow.advance()
+        await state.waitForPendingOperations()
+        try await Task.sleep(for: .milliseconds(80))
+        expect(flow.step == .permission && state.policy.retentionDays == 7 && !flow.saving, "onboarding saves retention before advancing")
+        flow.advance()
+        expect(flow.step == .ready && !didFinishGuide, "permission can be skipped without completing onboarding")
+        flow.advance()
+        expect(didFinishGuide, "final onboarding action completes the flow")
+        for step in OnboardingFlow.Step.allCases {
+            flow.step = step
+            let guide = NativeTestWindow(contentRect: NSRect(x: 0, y: 0, width: 640, height: 660), styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
+            guide.isReleasedWhenClosed = false
+            guide.titleVisibility = .hidden
+            guide.titlebarAppearsTransparent = true
+            guide.contentView = NSHostingView(rootView: OnboardingView(state: state, flow: flow))
+            guide.center(); guide.orderFront(nil)
+            try await Task.sleep(for: .milliseconds(200))
+            try render(guide, to: output.appendingPathComponent("onboarding-\(step.rawValue + 1).png"))
+            guide.close()
+        }
+        state.applyPolicy(HistoryPolicy())
+        await state.waitForPendingOperations()
         panel.makeKeyAndOrderFront(nil)
         state.clearRequest = ClearHistoryRequest(includeFavorites: true)
         try await Task.sleep(for: .milliseconds(200))
@@ -164,7 +191,7 @@ enum NativeUITest {
         controller.hide(animated: false)
         failures += try await NativeSettingsTest.run()
         failures += try await checkPanelInteractions(output: output)
-        let report: [String: Any] = ["passed": failures.isEmpty, "failures": failures, "fixtureOnly": true, "checks": 58, "screens": NSScreen.screens.count, "accessibilityGranted": state.accessibilityGranted]
+        let report: [String: Any] = ["passed": failures.isEmpty, "failures": failures, "fixtureOnly": true, "checks": 62, "screens": NSScreen.screens.count, "accessibilityGranted": state.accessibilityGranted]
         let data = try JSONSerialization.data(withJSONObject: report, options: [.prettyPrinted, .sortedKeys])
         try data.write(to: output.appendingPathComponent("verification.json"))
         print(String(data: data, encoding: .utf8)!)

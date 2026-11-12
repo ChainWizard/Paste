@@ -14,7 +14,7 @@ enum NativeSettingsTest {
         await state.waitForPendingOperations()
         var failures: [String] = []
         func expect(_ valid: Bool, _ message: String) { if !valid { failures.append(message) } }
-        let window = NativeTestWindow(contentRect: NSRect(x: 0, y: 0, width: 640, height: 440), styleMask: [.titled], backing: .buffered, defer: false)
+        let window = NativeTestWindow(contentRect: NSRect(x: 0, y: 0, width: 780, height: 600), styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(rootView: SettingsView(state: state, section: "存储"))
         window.center(); window.orderFront(nil)

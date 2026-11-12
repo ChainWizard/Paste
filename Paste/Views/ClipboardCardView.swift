@@ -5,54 +5,57 @@ struct ClipboardCardView: View {
     @ObservedObject var state: AppState
     @State private var thumbnail: NSImage?
     @State private var hovering = false
-
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private var selected: Bool { state.selectedID == entry.id }
+    private var tint: Color {
+        switch entry.kind {
+        case .text: Color(red: 0.20, green: 0.48, blue: 0.88)
+        case .link: Color(red: 0.20, green: 0.64, blue: 0.48)
+        case .image: Color(red: 0.86, green: 0.36, blue: 0.45)
+        case .files: Color(red: 0.55, green: 0.42, blue: 0.83)
+        }
+    }
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Label(entry.kind.title, systemImage: entry.kind.symbol)
-                    .font(.system(size: 11)).foregroundStyle(.secondary)
-                Spacer()
+        VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(entry.kind.title).font(.system(size: 12, weight: .semibold))
+                    Text(entry.capturedAt, style: .relative).font(.system(size: 9)).opacity(0.85).lineLimit(1)
+                }
+                Spacer(minLength: 0)
                 Button { state.toggleFavorite(entry) } label: {
                     Image(systemName: entry.isFavorite ? "star.fill" : "star")
-                        .foregroundStyle(entry.isFavorite ? Color.accentColor : .secondary)
-                }.buttonStyle(.borderless).help(entry.isFavorite ? "取消收藏" : "收藏")
-                    .accessibilityLabel(entry.isFavorite ? "取消收藏" : "收藏")
-            }.padding(.horizontal, 14).padding(.top, 12)
+                        .font(.system(size: 12)).opacity(entry.isFavorite || hovering || selected ? 1 : 0.55)
+                        .frame(width: 20, height: 28)
+                }.buttonStyle(.plain).help(entry.isFavorite ? "取消收藏" : "收藏")
+                    .accessibilityLabel("\(entry.isFavorite ? "取消收藏" : "收藏")：\(entry.title)")
+                if let icon = SourceIconCache.shared.icon(for: entry.source) {
+                    Image(nsImage: icon).resizable().scaledToFit().frame(width: 30, height: 30).accessibilityHidden(true)
+                } else {
+                    Image(systemName: entry.kind.symbol).font(.system(size: 20, weight: .light)).frame(width: 30, height: 30).accessibilityHidden(true)
+                }
+            }.foregroundStyle(.white).padding(.horizontal, 12).frame(height: 48)
+                .background(tint.gradient)
             Button { state.selectedID = entry.id } label: {
-                Group {
-                    if entry.kind == .image {
-                        if let thumbnail { Image(nsImage: thumbnail).resizable().scaledToFit() }
-                        else { Image(systemName: "photo").font(.largeTitle).foregroundStyle(.tertiary) }
-                    } else {
-                        VStack(alignment: .leading, spacing: 8) {
-                            if entry.kind == .files { Image(systemName: "doc").font(.system(size: 25)).foregroundStyle(.secondary) }
-                            if entry.kind == .text {
-                                Text(String(entry.text.prefix(500)))
-                                    .font(.system(size: 13)).foregroundStyle(.primary).lineLimit(6)
-                            } else {
-                                Text(entry.title).font(.system(size: 13, weight: .medium)).lineLimit(2)
-                                Text(entry.kind == .files ? entry.filePaths.prefix(4).map { URL(fileURLWithPath: $0).lastPathComponent }.joined(separator: "\n") : String(entry.text.prefix(500)))
-                                    .font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(4)
-                            }
-                            Spacer(minLength: 0)
-                        }.frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                    .contentShape(Rectangle()).padding(14)
-            }.buttonStyle(.plain).accessibilityLabel("选择\(entry.title)")
+                cardContent.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .contentShape(Rectangle())
+            }.buttonStyle(.plain)
+                .accessibilityLabel("选择\(entry.title)，来自\(entry.source.name)")
+                .accessibilityAddTraits(selected ? .isSelected : [])
                 .simultaneousGesture(TapGesture(count: 2).onEnded { state.selectedID = entry.id; state.previewID = entry.id })
-            Divider()
             HStack {
                 Text(entry.source.name).lineLimit(1)
-                Spacer()
-                Text(entry.capturedAt, style: .relative).lineLimit(1)
-            }.font(.system(size: 11)).foregroundStyle(.secondary).padding(.horizontal, 12).padding(.vertical, 9)
+                Spacer(minLength: 6)
+                Text(detail).lineLimit(1)
+            }.font(.system(size: 9)).foregroundStyle(.secondary).padding(.horizontal, 12).frame(height: 25)
         }
-        .frame(width: 224, height: 205)
-        .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 12))
-        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(state.selectedID == entry.id ? Color.accentColor : Color.primary.opacity(0.1), lineWidth: state.selectedID == entry.id ? 2 : 1))
+        .frame(width: 224, height: 234)
+        .background(Color(nsColor: .controlBackgroundColor))
+        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(selected ? Color.accentColor : Color.primary.opacity(0.08), lineWidth: selected ? 2.5 : 0.5))
+        .shadow(color: .black.opacity(selected ? 0.12 : 0.05), radius: selected ? 8 : 3, y: 3)
         .onHover { hovering = $0 }
-        .shadow(color: .black.opacity(hovering ? 0.07 : 0), radius: 5, y: 2)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: selected)
         .contextMenu {
             Button("预览") { state.previewID = entry.id }
             Button("粘贴到原应用") { state.paste(entry) }
@@ -68,6 +71,45 @@ struct ClipboardCardView: View {
             let data = await Task.detached(priority: .utility) { try? Data(contentsOf: url) }.value
             guard !Task.isCancelled else { return }
             thumbnail = data.flatMap(NSImage.init(data:))
+        }
+    }
+
+    @ViewBuilder private var cardContent: some View {
+        switch entry.kind {
+        case .image:
+            ZStack {
+                tint.opacity(0.06)
+                if let thumbnail { Image(nsImage: thumbnail).resizable().scaledToFit().padding(5) }
+                else { Image(systemName: "photo").font(.largeTitle).foregroundStyle(.tertiary) }
+            }
+        case .text:
+            Text(String(entry.text.prefix(500))).font(.system(size: 12)).lineSpacing(3)
+                .foregroundStyle(.primary).lineLimit(8).frame(maxWidth: .infinity, alignment: .topLeading).padding(13)
+        case .link:
+            VStack(alignment: .leading, spacing: 12) {
+                HStack { Image(systemName: "link").font(.system(size: 25, weight: .light)); Spacer(); Text("WEB").font(.system(size: 9, weight: .semibold)).tracking(2) }
+                    .foregroundStyle(tint).padding(10).background(tint.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
+                Text(entry.title).font(.system(size: 13, weight: .semibold)).lineLimit(2)
+                Text(String(entry.text.prefix(300))).font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(2)
+            }.padding(12)
+        case .files:
+            VStack(alignment: .leading, spacing: 10) {
+                Image(systemName: entry.filePaths.count > 1 ? "doc.on.doc.fill" : "doc.fill")
+                    .font(.system(size: 36, weight: .light)).foregroundStyle(tint.gradient)
+                Text(entry.title).font(.system(size: 12, weight: .medium)).lineLimit(2)
+                if entry.filePaths.count > 1 {
+                    Text(entry.filePaths.dropFirst().prefix(2).map { URL(fileURLWithPath: $0).lastPathComponent }.joined(separator: "\n"))
+                        .font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(2)
+                }
+            }.padding(14)
+        }
+    }
+    private var detail: String {
+        switch entry.kind {
+        case .text: "\(entry.text.count) 个字符"
+        case .link: "链接"
+        case .image: "\(entry.pixelWidth ?? 0) × \(entry.pixelHeight ?? 0)"
+        case .files: "\(entry.filePaths.count) 个文件"
         }
     }
 }

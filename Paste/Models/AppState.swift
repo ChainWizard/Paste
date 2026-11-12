@@ -351,6 +351,11 @@ final class AppState: ObservableObject {
         // Public AX option key; a literal avoids importing its mutable C global into Swift 6.
         let options = ["AXTrustedCheckOptionPrompt": true] as CFDictionary
         accessibilityGranted = AXIsProcessTrustedWithOptions(options)
+        if !accessibilityGranted,
+           let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"),
+           !NSWorkspace.shared.open(url) {
+            settingsMessage = "请在系统设置 → 隐私与安全性 → 辅助功能中开启 Paste。"
+        }
     }
     func cancelPendingPaste() { pasteCoordinator.cancel() }
 

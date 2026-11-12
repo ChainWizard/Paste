@@ -59,7 +59,7 @@ struct StorageSettingsView: View {
     }
 
     private func setting(_ title: String, value: Binding<String>, unit: String) -> some View {
-        LabeledContent(title) {
+        PreferenceRow(title: title) {
             HStack(spacing: 8) {
                 TextField(title, text: value).labelsHidden().multilineTextAlignment(.trailing).frame(width: 100).textFieldStyle(.roundedBorder)
                 Text(unit).foregroundStyle(.secondary).frame(width: 26, alignment: .leading)
@@ -72,8 +72,10 @@ struct LoginItemSettingsView: View {
     @ObservedObject var controller: LoginItemController
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Toggle("登录 Mac 时启动", isOn: Binding(get: { controller.status.isRequested }, set: { controller.setEnabled($0) }))
-                .disabled(controller.isChanging)
+            PreferenceRow(title: "登录 Mac 时启动") {
+                Toggle("登录 Mac 时启动", isOn: Binding(get: { controller.status.isRequested }, set: { controller.setEnabled($0) }))
+                    .toggleStyle(.switch).disabled(controller.isChanging)
+            }
             HStack {
                 Text(controller.status.description).font(.footnote).foregroundStyle(.secondary)
                 if controller.isChanging { ProgressView().controlSize(.mini) }
