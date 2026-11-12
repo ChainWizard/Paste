@@ -201,3 +201,12 @@ Paste 采用轻量的原生工具风格。用户通过菜单栏或快捷键唤�
 面板搜索默认收成图标，展开时 360 pt（紧凑宽度 180 pt），查询非空时保持展开。右侧为“…”菜单，含新文本、设置、帮助、定时暂停、隐藏与退出。点击面板外收起；预览、菜单和编辑弹窗交互不误收起。
 
 链接卡片默认使用本地信息；用户显式开启后使用系统 LinkPresentation 获取预览，超时 / 失败回退到网址信息。不同步缓存，不展示视频播放控件。
+
+
+### 原生 Liquid Glass（2026-11-12）
+
+macOS 26 及以上，面板使用 AppKit `NSGlassEffectView` 的 `clear` 样式，圆角 18 pt，不叠加自定义染色、边框或普通模糊层。SwiftUI 内容放入其 `contentView`，由系统负责玻璃的透色、边缘与桌面合成。整个玻璃容器随原有滑入动画移动，继续贴物理屏幕底边并覆盖 Dock。
+
+macOS 14 / 15 保留 `NSVisualEffectView` 兼容路径。系统辅助功能对透明度和动态效果的调整仍由原生材质及已有动画策略处理。窗口缓存截图不能完整证明桌面合成效果，实际观感需桌面截图检查。
+
+API 依据：[Apple NSGlassEffectView](https://developer.apple.com/documentation/appkit/nsglasseffectview)、[clear 样式](https://developer.apple.com/documentation/appkit/nsglasseffectview/style-swift.enum/clear)。

@@ -302,7 +302,15 @@ enum NativeUITest {
         let dockVisible = NSRect(x: -1520, y: 280, width: 1520, height: 796)
         expect(PanelGeometry.area(screen: dockScreen, visible: dockVisible, placement: .bottom) == dockScreen, "bottom ignores side and bottom Dock reservation")
         let backdrop = controller.panel.contentView?.subviews.first as? PanelBackdropView
-        expect(backdrop?.blendingMode == .behindWindow && backdrop?.material == .underWindowBackground, "native backdrop samples behind window")
+        if #available(macOS 26.0, *) {
+            let glass = backdrop?.effectView as? NSGlassEffectView
+            expect(glass?.style == .clear && glass?.contentView != nil && glass?.cornerRadius == 18,
+                   "native Liquid Glass contains panel content")
+        } else {
+            let blur = backdrop?.effectView as? NSVisualEffectView
+            expect(blur?.blendingMode == .behindWindow && blur?.material == .underWindowBackground,
+                   "older macOS uses native blur fallback")
+        }
         controller.handleOutsideClick(at: NSPoint(x: controller.panel.frame.midX, y: controller.panel.frame.midY), eventWindow: controller.panel)
         expect(controller.panel.isVisible, "click inside panel preserves it")
         state.boardEditor = Pinboard(name: "Fixture")

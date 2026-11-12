@@ -20,24 +20,45 @@ final class PanelContainerView: NSView {
     override var acceptsFirstResponder: Bool { true }
 }
 
-/// AppKit owns the backdrop so SwiftUI clipping never flattens the glass into a solid layer.
-final class PanelBackdropView: NSVisualEffectView {
-    var placement: PanelPlacement = .bottom { didSet { updateCorners() } }
-    override init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        material = .underWindowBackground
-        blendingMode = .behindWindow
-        state = .active
+/// Keep glass in the AppKit hierarchy; the content must use NSGlassEffectView.contentView.
+/// A separate wrapper lets the whole surface slide without animating the glass's internal layers.
+final class PanelBackdropView: NSView {
+    let effectView: NSView
+    var placement: PanelPlacement = .bottom { didSet { updateFallbackCorners() } }
+
+    init(contentView: NSView) {
+        if #available(macOS 26.0, *) {
+            let glass = NSGlassEffectView(frame: .zero)
+            glass.style = .clear
+            glass.cornerRadius = 18
+            glass.tintColor = nil
+            glass.contentView = contentView
+            effectView = glass
+        } else {
+            let blur = NSVisualEffectView(frame: .zero)
+            blur.material = .underWindowBackground
+            blur.blendingMode = .behindWindow
+            blur.state = .active
+            blur.wantsLayer = true
+            blur.layer?.masksToBounds = true
+            blur.layer?.cornerRadius = 18
+            blur.addSubview(contentView)
+            effectView = blur
+        }
+        super.init(frame: .zero)
         wantsLayer = true
-        layer?.masksToBounds = true
-        layer?.cornerRadius = 18
-        layer?.borderWidth = 0.5
-        layer?.borderColor = NSColor.white.withAlphaComponent(0.2).cgColor
-        updateCorners()
+        contentView.autoresizingMask = [.width, .height]
+        effectView.autoresizingMask = [.width, .height]
+        addSubview(effectView)
+        updateFallbackCorners()
     }
+
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-    private func updateCorners() {
-        layer?.maskedCorners = placement == .bottom ? [.layerMinXMaxYCorner, .layerMaxXMaxYCorner] : [.layerMinXMinYCorner, .layerMaxXMinYCorner]
+
+    private func updateFallbackCorners() {
+        // Native Liquid Glass owns its rounded edges and highlights. Do not clip or draw over them.
+        guard let blur = effectView as? NSVisualEffectView else { return }
+        blur.layer?.maskedCorners = placement == .bottom ? [.layerMinXMaxYCorner, .layerMaxXMaxYCorner] : [.layerMinXMinYCorner, .layerMaxXMinYCorner]
     }
 }
 
@@ -96,11 +117,10 @@ final class ClipboardPanelController: NSObject, NSWindowDelegate {
             close: { [weak self] in self?.hide() }, focusSearch: { [weak self] in self?.focusSearch() }, searchReady: { [weak self] in self?.searchField = $0 }))
         hosting.sizingOptions = []
         hosting.wantsLayer = true
-        let backdrop = PanelBackdropView(frame: .zero)
+        let backdrop = PanelBackdropView(contentView: hosting)
         backdrop.autoresizingMask = [.width, .height]
         slidingView = backdrop
         hosting.autoresizingMask = [.width, .height]
-        backdrop.addSubview(hosting)
         container.addSubview(backdrop)
         panel.contentView = container
         panel.initialFirstResponder = container
