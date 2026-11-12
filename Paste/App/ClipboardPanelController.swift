@@ -20,7 +20,32 @@ final class PanelContainerView: NSView {
     override var acceptsFirstResponder: Bool { true }
 }
 
+/// AppKit owns the backdrop so SwiftUI clipping never flattens the glass into a solid layer.
+final class PanelBackdropView: NSVisualEffectView {
+    var placement: PanelPlacement = .bottom { didSet { updateCorners() } }
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        material = .underWindowBackground
+        blendingMode = .behindWindow
+        state = .active
+        wantsLayer = true
+        layer?.masksToBounds = true
+        layer?.cornerRadius = 18
+        layer?.borderWidth = 0.5
+        layer?.borderColor = NSColor.white.withAlphaComponent(0.2).cgColor
+        updateCorners()
+    }
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+    private func updateCorners() {
+        layer?.maskedCorners = placement == .bottom ? [.layerMinXMaxYCorner, .layerMaxXMaxYCorner] : [.layerMinXMinYCorner, .layerMaxXMinYCorner]
+    }
+}
+
 enum PanelGeometry {
+    static func area(screen: NSRect, visible: NSRect, placement: PanelPlacement) -> NSRect {
+        // Cover the Dock, but keep the menu bar accessible when attached to the top.
+        placement == .bottom ? screen : NSRect(x: screen.minX, y: screen.minY, width: screen.width, height: visible.maxY - screen.minY)
+    }
     static func frame(in area: NSRect, placement: PanelPlacement) -> NSRect {
         let height = min(350, max(0, area.height))
         return NSRect(x: area.minX, y: placement == .bottom ? area.minY : area.maxY - height,
@@ -55,7 +80,7 @@ final class ClipboardPanelController: NSObject, NSWindowDelegate {
         panel.backgroundColor = .clear
         panel.isOpaque = false
         panel.hasShadow = true
-        panel.level = .floating
+        panel.level = .statusBar
         panel.hidesOnDeactivate = false
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         panel.animationBehavior = .none
@@ -66,9 +91,12 @@ final class ClipboardPanelController: NSObject, NSWindowDelegate {
             close: { [weak self] in self?.hide() }, searchReady: { [weak self] in self?.searchField = $0 }))
         hosting.sizingOptions = []
         hosting.wantsLayer = true
-        slidingView = hosting
+        let backdrop = PanelBackdropView(frame: .zero)
+        backdrop.autoresizingMask = [.width, .height]
+        slidingView = backdrop
         hosting.autoresizingMask = [.width, .height]
-        container.addSubview(hosting)
+        backdrop.addSubview(hosting)
+        container.addSubview(backdrop)
         panel.contentView = container
         panel.initialFirstResponder = container
         panel.handleKey = { [weak self] in self?.handleKey($0) ?? false }
@@ -106,7 +134,9 @@ final class ClipboardPanelController: NSObject, NSWindowDelegate {
 
     private func destinationFrame(placement: PanelPlacement? = nil) -> NSRect {
         guard let screen = NSScreen.screens.first(where: { $0.frame.contains(NSEvent.mouseLocation) }) ?? NSScreen.main ?? NSScreen.screens.first else { return .zero }
-        return PanelGeometry.frame(in: screen.visibleFrame, placement: placement ?? state.panelPlacement)
+        let placement = placement ?? state.panelPlacement
+        (slidingView as? PanelBackdropView)?.placement = placement
+        return PanelGeometry.frame(in: PanelGeometry.area(screen: screen.frame, visible: screen.visibleFrame, placement: placement), placement: placement)
     }
 
     private func positionPanel(placement: PanelPlacement? = nil) {
@@ -201,14 +231,23 @@ final class ClipboardPanelController: NSObject, NSWindowDelegate {
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
         var editing = editor?.isFieldEditor == true
         let modifiers = flags.intersection([.command, .shift, .control, .option])
+        let quickIndex = event.charactersIgnoringModifiers.flatMap(Int.init).flatMap { (1...9).contains($0) ? $0 - 1 : nil }
         let cardCommand = modifiers == .command &&
-            (event.charactersIgnoringModifiers == "c" || [51, 117].contains(event.keyCode))
+            (event.charactersIgnoringModifiers == "c" || [51, 117].contains(event.keyCode) || quickIndex != nil)
         let cardNavigation = modifiers.isEmpty && [123, 124, 125, 126, 36, 76, 53].contains(event.keyCode)
         if editing, cardCommand || cardNavigation {
             guard panel.makeFirstResponder(panel.contentView) else { return true }
             editing = false
         }
         if flags.contains(.command) {
+            if modifiers == .command, let index = quickIndex {
+                if !event.isARepeat, !state.isSearching, !state.isCopying, state.filteredEntries.indices.contains(index) {
+                    let entry = state.filteredEntries[index]
+                    state.selectedID = entry.id
+                    state.paste(entry)
+                }
+                return true
+            }
             if !editing, [51, 117].contains(event.keyCode),
                flags.intersection([.command, .shift, .control, .option]) == .command {
                 if !event.isARepeat, !state.isSearching, !state.isCopying, let entry = state.selectedEntry {
@@ -262,7 +301,7 @@ final class ClipboardPanelController: NSObject, NSWindowDelegate {
             window.title = "内容预览"
             window.isReleasedWhenClosed = false
             window.hidesOnDeactivate = false
-            window.level = .floating
+            window.level = NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue + 1)
             window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
             window.minSize = NSSize(width: 420, height: 300)
             window.delegate = self

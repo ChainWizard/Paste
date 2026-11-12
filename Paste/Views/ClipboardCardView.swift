@@ -3,18 +3,12 @@ import SwiftUI
 struct ClipboardCardView: View {
     let entry: ClipboardEntry
     @ObservedObject var state: AppState
+    var quickNumber: Int? = nil
     @State private var thumbnail: NSImage?
     @State private var hovering = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var selected: Bool { state.selectedID == entry.id }
-    private var tint: Color {
-        switch entry.kind {
-        case .text: Color(red: 0.20, green: 0.48, blue: 0.88)
-        case .link: Color(red: 0.20, green: 0.64, blue: 0.48)
-        case .image: Color(red: 0.86, green: 0.36, blue: 0.45)
-        case .files: Color(red: 0.55, green: 0.42, blue: 0.83)
-        }
-    }
+    private var tint: Color { SourceIconCache.shared.tint(for: entry.source) }
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
@@ -30,12 +24,12 @@ struct ClipboardCardView: View {
                 }.buttonStyle(.plain).help(entry.isFavorite ? "取消收藏" : "收藏")
                     .accessibilityLabel("\(entry.isFavorite ? "取消收藏" : "收藏")：\(entry.title)")
                 if let icon = SourceIconCache.shared.icon(for: entry.source) {
-                    Image(nsImage: icon).resizable().scaledToFit().frame(width: 30, height: 30).accessibilityHidden(true)
+                    Image(nsImage: icon).resizable().scaledToFit().frame(width: 48, height: 48).accessibilityHidden(true)
                 } else {
-                    Image(systemName: entry.kind.symbol).font(.system(size: 20, weight: .light)).frame(width: 30, height: 30).accessibilityHidden(true)
+                    Image(systemName: entry.kind.symbol).font(.system(size: 20, weight: .light)).frame(width: 48, height: 48).accessibilityHidden(true)
                 }
-            }.foregroundStyle(.white).padding(.horizontal, 12).frame(height: 48)
-                .background(tint.gradient)
+            }.foregroundStyle(.white).padding(.leading, 12).frame(height: 48)
+                .background(tint)
             Button { state.selectedID = entry.id } label: {
                 cardContent.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                     .contentShape(Rectangle())
@@ -44,12 +38,17 @@ struct ClipboardCardView: View {
                 .accessibilityAddTraits(selected ? .isSelected : [])
                 .simultaneousGesture(TapGesture(count: 2).onEnded { state.selectedID = entry.id; state.previewID = entry.id })
             HStack {
-                Text(entry.source.name).lineLimit(1)
-                Spacer(minLength: 6)
+                Spacer(minLength: 16)
                 Text(detail).lineLimit(1)
+                Spacer(minLength: 2)
+                if let quickNumber {
+                    Text("\(quickNumber)").font(.system(size: 9, weight: .medium, design: .rounded))
+                        .frame(width: 15, height: 15).background(Color.primary.opacity(0.07), in: Circle())
+                        .help("⌘\(quickNumber) 快速使用")
+                }
             }.font(.system(size: 9)).foregroundStyle(.secondary).padding(.horizontal, 12).frame(height: 25)
         }
-        .frame(width: 224, height: 234)
+        .frame(width: 224, height: 264)
         .background(Color(nsColor: .controlBackgroundColor))
         .clipShape(RoundedRectangle(cornerRadius: 12))
         .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(selected ? Color.accentColor : Color.primary.opacity(0.08), lineWidth: selected ? 2.5 : 0.5))
@@ -78,8 +77,8 @@ struct ClipboardCardView: View {
         switch entry.kind {
         case .image:
             ZStack {
-                tint.opacity(0.06)
-                if let thumbnail { Image(nsImage: thumbnail).resizable().scaledToFit().padding(5) }
+                TransparencyGrid()
+                if let thumbnail { Image(nsImage: thumbnail).resizable().scaledToFit() }
                 else { Image(systemName: "photo").font(.largeTitle).foregroundStyle(.tertiary) }
             }
         case .text:
@@ -111,5 +110,19 @@ struct ClipboardCardView: View {
         case .image: "\(entry.pixelWidth ?? 0) × \(entry.pixelHeight ?? 0)"
         case .files: "\(entry.filePaths.count) 个文件"
         }
+    }
+}
+
+/// A subtle checkerboard distinguishes transparent image pixels from the card surface.
+private struct TransparencyGrid: View {
+    var body: some View {
+        Canvas { context, size in
+            let tile: CGFloat = 8
+            for row in 0...Int(size.height / tile) {
+                for column in 0...Int(size.width / tile) where (row + column).isMultiple(of: 2) {
+                    context.fill(Path(CGRect(x: CGFloat(column) * tile, y: CGFloat(row) * tile, width: tile, height: tile)), with: .color(.primary.opacity(0.045)))
+                }
+            }
+        }.accessibilityHidden(true)
     }
 }

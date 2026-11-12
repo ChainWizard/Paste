@@ -10,41 +10,42 @@ struct ClipboardPanelView: View {
         GeometryReader { geometry in
             let compact = geometry.size.width < 760
             VStack(spacing: 0) {
-                HStack(spacing: compact ? 8 : 14) {
-                    if !compact {
-                        BrandIcon(size: 28)
-                        Text("Paste").font(.system(size: 13, weight: .semibold))
-                        Spacer(minLength: 8)
-                    }
-                    HStack(spacing: 4) {
-                        scopeButton("历史", symbol: "clock.arrow.circlepath", favorite: false)
+                ZStack {
+                    HStack(spacing: 10) {
+                        SearchField(text: $state.query, onReady: searchReady)
+                            .frame(width: compact ? 116 : 180, height: 25)
+                        scopeButton("剪贴板", symbol: "clock.arrow.circlepath", favorite: false)
                         scopeButton("收藏", symbol: "star", favorite: true)
-                    }
-                    Menu {
-                        ForEach(["全部", "文本", "链接", "图片", "文件"], id: \.self) { filter in
-                            Button { state.contentFilter = filter } label: {
-                                if state.contentFilter == filter { Label(filter, systemImage: "checkmark") }
-                                else { Text(filter) }
+                        Menu {
+                            ForEach(["全部", "文本", "链接", "图片", "文件"], id: \.self) { filter in
+                                Button { state.contentFilter = filter } label: {
+                                    if state.contentFilter == filter { Label(filter, systemImage: "checkmark") }
+                                    else { Text(filter) }
+                                }
                             }
+                        } label: { Image(systemName: "line.3.horizontal.decrease") }
+                        .menuStyle(.borderlessButton).fixedSize().help("筛选内容类型")
+                        .accessibilityLabel("内容类型：\(state.contentFilter)")
+                    }
+                    HStack {
+                        if !compact {
+                            if state.isSearching { ProgressView().controlSize(.mini) }
+                            if state.unseenCount > 0 { Button("\(state.unseenCount) 条新记录") { state.beginBrowsing() } }
+                            if state.isPaused { Label("已暂停", systemImage: "pause.circle").foregroundStyle(.secondary) }
                         }
-                    } label: {
-                        if compact { Image(systemName: "line.3.horizontal.decrease.circle") }
-                        else { Text(state.contentFilter == "全部" ? "所有类型" : state.contentFilter) }
-                    }.menuStyle(.borderlessButton).fixedSize().help("筛选内容类型").accessibilityLabel("内容类型：\(state.contentFilter)")
-                    if !compact { Spacer(minLength: 8) }
-                    SearchField(text: $state.query, onReady: searchReady)
-                        .frame(minWidth: 70, maxWidth: compact ? .infinity : 240).frame(height: 27)
-                    Button(action: close) { Image(systemName: "xmark").font(.system(size: 12)).frame(width: 24, height: 28) }
-                        .help("关闭面板 · Esc").accessibilityLabel("关闭面板")
-                }.buttonStyle(.borderless).padding(.horizontal, compact ? 16 : 22).frame(height: 54)
+                        Spacer()
+                        Button(action: close) { Image(systemName: "xmark").font(.system(size: 11)).frame(width: 22, height: 28) }
+                            .help("关闭面板 · Esc").accessibilityLabel("关闭面板")
+                    }.allowsHitTesting(true)
+                }.buttonStyle(.borderless).font(.system(size: 11)).padding(.horizontal, 18).frame(height: 48)
                 if state.filteredEntries.isEmpty {
                     emptyState.frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     ScrollViewReader { proxy in
                         ScrollView(.horizontal) {
                             LazyHStack(spacing: 14) {
-                                ForEach(state.filteredEntries) { entry in ClipboardCardView(entry: entry, state: state).id(entry.id) }
-                            }.padding(.horizontal, 20).padding(.vertical, 12)
+                                ForEach(Array(state.filteredEntries.enumerated()), id: \.element.id) { index, entry in ClipboardCardView(entry: entry, state: state, quickNumber: index < 9 ? index + 1 : nil).id(entry.id) }
+                            }.padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 22)
                                 .background(HiddenNativeScrollIndicators().frame(width: 0, height: 0).accessibilityHidden(true))
                         }.scrollIndicators(.hidden)
                         .onChange(of: state.selectedID) { _, id in
@@ -54,32 +55,17 @@ struct ClipboardPanelView: View {
                         }
                     }
                 }
-                HStack(spacing: 12) {
-                    if state.isSearching { ProgressView().controlSize(.mini) }
-                    else { Text("\(state.filteredEntries.count) 项").foregroundStyle(.secondary) }
-                    if state.unseenCount > 0 {
-                        Button("\(state.unseenCount) 条新记录") { state.beginBrowsing() }
-                    }
-                    Button(state.accessibilityGranted ? "粘贴 ↵" : "复制 ↵") { if let entry = state.selectedEntry { state.paste(entry) } }
-                        .disabled(state.selectedEntry == nil || state.isCopying || state.isSearching)
-                    Button("预览") { state.previewSelected() }.disabled(state.selectedEntry == nil).help("预览 · 空格")
-                    if let message = state.message {
-                        Text(message).lineLimit(1).help(message).foregroundStyle(.secondary)
-                        Button { state.message = nil } label: { Image(systemName: "xmark.circle") }.accessibilityLabel("关闭提示")
-                    }
-                    Spacer(minLength: 0)
-                    if !compact && state.message == nil {
-                        Text("← → 选择   ⌘C 复制   ⌘⌫ 删除").foregroundStyle(.tertiary)
-                    }
-                    if !compact || state.isPaused {
-                        Label(state.isPaused ? "已暂停" : "仅本机", systemImage: state.isPaused ? "pause.circle" : "lock")
-                            .foregroundStyle(.secondary).fixedSize()
-                    }
-                }.buttonStyle(.borderless).font(.system(size: 10)).padding(.horizontal, 22).frame(height: 32)
             }
-            .background(PanelMaterial())
-            .clipShape(panelShape)
-            .overlay(panelShape.strokeBorder(.white.opacity(0.18), lineWidth: 0.5))
+            .overlay(alignment: .bottom) {
+                if let message = state.message {
+                    HStack(spacing: 8) {
+                        Text(message).lineLimit(2)
+                        Button { state.message = nil } label: { Image(systemName: "xmark.circle.fill") }
+                            .buttonStyle(.plain).accessibilityLabel("关闭提示")
+                    }.font(.system(size: 11)).padding(.horizontal, 12).padding(.vertical, 7)
+                        .background(.regularMaterial, in: Capsule()).padding(8)
+                }
+            }
         }
         .alert(state.clearRequest?.title ?? "清空历史？",
                isPresented: Binding(get: { state.clearRequest != nil }, set: { if !$0 { state.clearRequest = nil } }),
@@ -96,13 +82,6 @@ struct ClipboardPanelView: View {
                 .background(state.favoritesOnly == favorite ? Color.primary.opacity(0.08) : .clear, in: Capsule())
         }.buttonStyle(.plain).accessibilityAddTraits(state.favoritesOnly == favorite ? .isSelected : [])
     }
-    private var panelShape: UnevenRoundedRectangle {
-        UnevenRoundedRectangle(topLeadingRadius: state.panelPlacement == .bottom ? 16 : 0,
-                               bottomLeadingRadius: state.panelPlacement == .top ? 16 : 0,
-                               bottomTrailingRadius: state.panelPlacement == .top ? 16 : 0,
-                               topTrailingRadius: state.panelPlacement == .bottom ? 16 : 0)
-    }
-
     private var emptyState: some View {
         VStack(spacing: 9) {
             Image(systemName: state.isPaused ? "pause.circle" : (state.favoritesOnly ? "star" : "clipboard"))

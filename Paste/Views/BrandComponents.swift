@@ -1,17 +1,5 @@
 import SwiftUI
 
-/// Shared native materials and spacing for onboarding, settings and history.
-struct PanelMaterial: NSViewRepresentable {
-    func makeNSView(context: Context) -> NSVisualEffectView {
-        let view = NSVisualEffectView()
-        view.material = .popover
-        view.blendingMode = .behindWindow
-        view.state = .active
-        return view
-    }
-    func updateNSView(_ view: NSVisualEffectView, context: Context) {}
-}
-
 struct BrandIcon: View {
     var size: CGFloat = 80
     var body: some View {
@@ -44,6 +32,7 @@ struct PrimaryActionStyle: ButtonStyle {
 final class SourceIconCache {
     static let shared = SourceIconCache()
     private var icons: [String: NSImage] = [:]
+    private var tints: [String: Color] = [:]
     private var missing = Set<String>()
     func icon(for source: CaptureSource) -> NSImage? {
         guard let id = source.bundleID else { return nil }
@@ -56,6 +45,37 @@ final class SourceIconCache {
         icons[id] = icon
         return icon
     }
+    func tint(for source: CaptureSource) -> Color {
+        let key = source.bundleID ?? source.name
+        if let cached = tints[key] { return cached }
+        guard let icon = icon(for: source),
+              let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 16, pixelsHigh: 16,
+                bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) else { return .gray }
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: bitmap)
+        icon.draw(in: NSRect(x: 0, y: 0, width: 16, height: 16))
+        NSGraphicsContext.restoreGraphicsState()
+        var bins: [Int: (weight: CGFloat, hue: CGFloat, saturation: CGFloat)] = [:]
+        for x in 2..<14 { for y in 2..<14 {
+            guard let color = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB),
+                  color.alphaComponent > 0.5, color.saturationComponent > 0.25,
+                  color.brightnessComponent > 0.2 else { continue }
+            let bucket = Int(color.hueComponent * 12) % 12
+            let weight = color.saturationComponent * color.brightnessComponent
+            var value = bins[bucket] ?? (0, 0, 0)
+            value.weight += weight; value.hue += color.hueComponent * weight
+            value.saturation += color.saturationComponent * weight
+            bins[bucket] = value
+        } }
+        let tint: Color
+        if let winner = bins.values.max(by: { $0.weight < $1.weight }) {
+            tint = Color(hue: Double(winner.hue / winner.weight), saturation: Double(min(0.85, winner.saturation / winner.weight)), brightness: 0.78)
+        } else { tint = Color(red: 0.47, green: 0.48, blue: 0.50) }
+        tints[key] = tint
+        return tint
+    }
+
 }
 
 struct PreferenceRow<Content: View>: View {

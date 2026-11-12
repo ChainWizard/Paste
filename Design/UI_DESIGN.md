@@ -184,3 +184,11 @@ Paste 采用轻量的原生工具风格。用户通过菜单栏或快捷键唤�
 - 保留 NSScrollView 两轴滚动条禁用适配；滚轮、触控板与键盘横向浏览继续可用。
 - 设置：780 × 600 点，184 点侧栏，分类为通用/外观/隐私/键盘快捷键/存储。右侧 16 点圆角分组，说明在左、控件靠右。权限、清理与保存均连接实际状态；内容较长时仅右侧滚动。
 - 链接使用本地网址信息展示，不新增远程网页预览请求。示例截图仅由隔离测试数据生成。
+
+### 2026-11-12 · 真实应用对照后的玻璃面板
+
+背景交给 AppKit `NSVisualEffectView`，使用 `underWindowBackground` + `behindWindow`，作为 SwiftUI 内容的原生父视图，避免在 SwiftUI 合成 / 裁剪中压平背景。默认覆盖物理屏幕底部与 Dock；顶部模式保留菜单栏。整块玻璃与内容一起滑入，不移动到相邻屏幕。透明度与减少动态效果遵从系统设置。
+
+工具栏 48 pt，搜索 / 剪贴板 / 收藏 / 类型筛选居中，关闭在右；不再显示常驻底部动作栏，错误或复制提示暂以胶囊浮层呈现。卡片 224 × 264 pt，48 pt 标题色来自本机来源应用图标的主色缓存，图片棋盘格衬底，前九项显示数字角标。快捷操作使用筛选后的顺序，与 ⌘1–9 一致。
+
+参考资料：[Apple — underWindowBackground](https://developer.apple.com/documentation/appkit/nsvisualeffectview/material-swift.enum/underwindowbackground)。本地功能差距及验收边界见 DEVELOPMENT_TASKS.md 的 R01–R12。

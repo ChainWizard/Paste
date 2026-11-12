@@ -41,6 +41,9 @@ final class AppState: ObservableObject {
     private lazy var pasteCoordinator = PasteCoordinator(environment: SystemPasteEnvironment(onWrite: { [weak self] in
         self?.monitor?.discardCurrentChange()
     }))
+    @Published var copyOnly: Bool {
+        didSet { defaults.set(copyOnly, forKey: "copyOnly") }
+    }
     @Published var panelPlacement: PanelPlacement {
         didSet { defaults.set(panelPlacement.rawValue, forKey: "panelPlacement") }
     }
@@ -75,6 +78,7 @@ final class AppState: ObservableObject {
         loginItem = LoginItemController(readOnly: !allowsSystemChanges)
         self.defaults = defaults
         self.observesClipboard = observesClipboard
+        copyOnly = defaults.bool(forKey: "copyOnly")
         isPaused = defaults.bool(forKey: "capturePaused")
         if let data = defaults.data(forKey: "excludedApplications"),
            let saved = try? JSONDecoder().decode([ExcludedApplication].self, from: data) {
@@ -361,6 +365,10 @@ final class AppState: ObservableObject {
 
     func paste(_ entry: ClipboardEntry) {
         guard !isCopying, !isSearching else { return }
+        if copyOnly {
+            copy(entry, onSuccess: { [weak self] in self?.onHideForPaste?() })
+            return
+        }
         refreshAccessibility()
         isCopying = true
         let target = pasteTarget

@@ -191,7 +191,7 @@ enum NativeUITest {
         controller.hide(animated: false)
         failures += try await NativeSettingsTest.run()
         failures += try await checkPanelInteractions(output: output)
-        let report: [String: Any] = ["passed": failures.isEmpty, "failures": failures, "fixtureOnly": true, "checks": 62, "screens": NSScreen.screens.count, "accessibilityGranted": state.accessibilityGranted]
+        let report: [String: Any] = ["passed": failures.isEmpty, "failures": failures, "fixtureOnly": true, "checks": 67, "screens": NSScreen.screens.count, "accessibilityGranted": state.accessibilityGranted]
         let data = try JSONSerialization.data(withJSONObject: report, options: [.prettyPrinted, .sortedKeys])
         try data.write(to: output.appendingPathComponent("verification.json"))
         print(String(data: data, encoding: .utf8)!)
@@ -225,12 +225,13 @@ enum NativeUITest {
         await state.waitForPendingOperations()
         controller.show(animated: false)
         let bottom = controller.panel.frame
-        let screen = controller.panel.screen!.visibleFrame
-        expect(bottom.minX == screen.minX && bottom.width == screen.width && bottom.minY == screen.minY, "bottom panel spans actual available width")
+        let screen = controller.panel.screen!.frame
+        let visibleScreen = controller.panel.screen!.visibleFrame
+        expect(bottom.minX == screen.minX && bottom.width == screen.width && bottom.minY == screen.minY, "bottom panel reaches physical screen edge including Dock")
         try await Task.sleep(for: .milliseconds(100))
         try render(controller.panel, to: output.appendingPathComponent("panel-full-width-bottom.png"))
         state.panelPlacement = .top
-        expect(controller.panel.frame.maxY == screen.maxY && controller.panel.frame.width == screen.width, "placement change moves visible panel to top")
+        expect(controller.panel.frame.maxY == visibleScreen.maxY && controller.panel.frame.width == screen.width, "placement change moves visible panel to top")
         let restored = AppState(directory: directory, observesClipboard: false, defaults: defaults, allowsSystemChanges: false, copyPasteboard: board)
         expect(restored.panelPlacement == .top, "panel placement survives restart")
         try await Task.sleep(for: .milliseconds(100))
@@ -247,6 +248,21 @@ enum NativeUITest {
         controller.toggle()
         try await Task.sleep(for: .milliseconds(450))
         expect(controller.panel.isVisible && controller.panel.frame.minY == screen.minY && controller.panel.contentView?.subviews.first?.layer?.animation(forKey: "panelSlide") == nil, "reopening cancels stale dismissal animation")
+        state.copyOnly = true
+        let copyPreferences = AppState(directory: directory, observesClipboard: false, defaults: defaults, allowsSystemChanges: false, copyPasteboard: board)
+        expect(copyPreferences.copyOnly, "copy destination persists")
+        controller.focusSearch()
+        let quickPaste = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0, windowNumber: controller.panel.windowNumber, context: nil, characters: "1", charactersIgnoringModifiers: "1", isARepeat: false, keyCode: 18)!
+        expect(controller.handleKey(quickPaste), "command digit leaves search and routes to the card")
+        for _ in 0..<200 { if !state.isCopying { break }; try await Task.sleep(for: .milliseconds(10)) }
+        expect(!controller.panel.isVisible && board.string(forType: .string) == state.entries.first?.text, "quick paste in clipboard mode copies then hides")
+        controller.show(animated: false)
+        state.copyOnly = false
+        let dockScreen = NSRect(x: -1600, y: 200, width: 1600, height: 900)
+        let dockVisible = NSRect(x: -1520, y: 280, width: 1520, height: 796)
+        expect(PanelGeometry.area(screen: dockScreen, visible: dockVisible, placement: .bottom) == dockScreen, "bottom ignores side and bottom Dock reservation")
+        let backdrop = controller.panel.contentView?.subviews.first as? PanelBackdropView
+        expect(backdrop?.blendingMode == .behindWindow && backdrop?.material == .underWindowBackground, "native backdrop samples behind window")
         let copy = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0, windowNumber: controller.panel.windowNumber, context: nil, characters: "c", charactersIgnoringModifiers: "c", isARepeat: false, keyCode: 8)!
         let selectedText = state.selectedEntry!.text
         let handled = controller.handleKey(copy)

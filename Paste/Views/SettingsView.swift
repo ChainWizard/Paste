@@ -60,11 +60,15 @@ struct SettingsView: View {
             }
             Text("粘贴内容").font(.headline)
             PreferenceGroup {
-                Label(state.accessibilityGranted ? "直接粘贴到原应用" : "复制后，回到原应用粘贴", systemImage: state.accessibilityGranted ? "checkmark.circle.fill" : "doc.on.clipboard")
-                Text(state.accessibilityGranted ? "选择卡片后按回车，回到唤起面板前的应用粘贴。" : "当前未授予辅助功能权限。选中卡片后按 ⌘C 复制并收起，再到目标应用按 ⌘V。")
+                Picker("使用所选内容", selection: $state.copyOnly) {
+                    Text("到当前活动应用").tag(false)
+                    Text("到剪贴板").tag(true)
+                }.pickerStyle(.radioGroup)
+                Text(state.copyOnly ? "回车或 ⌘1–9 复制所选内容并收起面板，再由你手动粘贴。" : "回车或 ⌘1–9 将所选内容粘贴到唤起面板前的应用。")
                     .font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                if !state.accessibilityGranted {
+                if !state.copyOnly && !state.accessibilityGranted {
                     Button("允许直接粘贴…") { state.requestAccessibility() }.buttonStyle(.bordered)
+                    Text("未授权时仍可使用 ⌘C 复制并收起。").font(.footnote).foregroundStyle(.secondary)
                 }
                 Divider()
                 Text("文本以纯文本输出，保留文字与换行。").font(.footnote).foregroundStyle(.secondary)
@@ -86,7 +90,7 @@ struct SettingsView: View {
                     ForEach(PanelPlacement.allCases, id: \.self) { Text($0.title).tag($0) }
                 }.pickerStyle(.segmented).labelsHidden()
                 PanelPlacementIllustration(placement: state.panelPlacement)
-                Text("横向铺满可用屏幕，从所在边缘滑入。").font(.footnote).foregroundStyle(.secondary)
+                Text("横向铺满屏幕，底部贴边覆盖 Dock，顶部避开菜单栏。").font(.footnote).foregroundStyle(.secondary)
             }
             Text("透明度与动态效果跟随 macOS 辅助功能设置。").font(.footnote).foregroundStyle(.secondary)
         }
@@ -106,6 +110,7 @@ struct SettingsView: View {
                 Divider(); shortcutRow("复制并收起", "⌘ C")
                 Divider(); shortcutRow("删除所选记录", "⌘ ⌫")
                 Divider(); shortcutRow("粘贴 / 未授权时复制", "↩")
+                Divider(); shortcutRow("快速使用前九项", "⌘ 1…9")
                 Divider(); shortcutRow("预览", "Space")
                 Divider(); shortcutRow("搜索 / 关闭", "⌘ F  /  Esc")
             }
