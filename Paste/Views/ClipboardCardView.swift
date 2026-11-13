@@ -36,7 +36,7 @@ struct ClipboardCardView: View {
                     footer
                 }.contentShape(Rectangle())
             }.buttonStyle(.plain)
-                .accessibilityLabel("选择\(entry.title)，来自\(entry.source.name)")
+                .accessibilityLabel(L("选择\(entry.title)，来自\(entry.source.name)"))
                 .accessibilityAddTraits(selected ? .isSelected : [])
                 .simultaneousGesture(TapGesture(count: 2).onEnded { state.selectedID = entry.id; state.previewID = entry.id })
         }
@@ -59,16 +59,16 @@ struct ClipboardCardView: View {
             return state.acceptCardDrop(providers, to: board, before: entry.id)
         }
         .contextMenu {
-            Button("粘贴") { state.paste(entry) }
-            if entry.kind == .text || entry.kind == .link { Button("粘贴为纯文本") { state.paste(entry, plainText: true) } }
-            Button("复制") { state.copy(entry) }
+            Button(L("粘贴")) { state.paste(entry) }
+            if entry.kind == .text || entry.kind == .link { Button(L("粘贴为纯文本")) { state.paste(entry, plainText: true) } }
+            Button(L("复制")) { state.copy(entry) }
             Divider()
-            if entry.kind == .text || entry.kind == .link { Button("编辑…") { state.textEditor = TextEditRequest(entryID: entry.id, text: entry.text) } }
-            Button("重命名…") { state.renameEntry = entry }
-            Button("删除", role: .destructive) { state.remove(entry) }
+            if entry.kind == .text || entry.kind == .link { Button(L("编辑…")) { state.textEditor = TextEditRequest(entryID: entry.id, text: entry.text) } }
+            Button(L("重命名…")) { state.renameEntry = entry }
+            Button(L("删除"), role: .destructive) { state.remove(entry) }
             Divider()
-            Menu("固定到") {
-                Button(entry.isFavorite ? "移出收藏" : "收藏") { state.toggleFavorite(entry) }
+            Menu(L("固定到")) {
+                Button(entry.isFavorite ? L("移出收藏") : L("收藏")) { state.toggleFavorite(entry) }
                 ForEach(state.pinboards) { board in
                     let pinned = (entry.pinboardIDs ?? []).contains(board.id)
                     Button { state.pin(entry, to: board, remove: pinned) } label: {
@@ -76,9 +76,9 @@ struct ClipboardCardView: View {
                     }
                 }
                 Divider()
-                Button("新建分类板…") { state.beginBoardCreation() }
+                Button(L("新建分类板…")) { state.beginBoardCreation() }
             }
-            Button("预览") { state.previewID = entry.id }
+            Button(L("预览")) { state.previewID = entry.id }
         }
         .task(id: entry.fingerprint) {
             if entry.kind == .text { textPreview = CardTextSnapshot(entry: entry) }
@@ -128,7 +128,7 @@ struct ClipboardCardView: View {
                     }.frame(height: 112)
                     Text(entry.title).font(.system(size: 12, weight: .semibold)).lineLimit(1).padding(.top, 8)
                         .padding(.horizontal, 10)
-                    Text(entry.text).font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1).padding(.horizontal, 10)
+                    Text(entry.text).environment(\.layoutDirection, .leftToRight).font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1).padding(.horizontal, 10)
                     Spacer(minLength: 24)
                 }
             }
@@ -143,18 +143,14 @@ struct ClipboardCardView: View {
         }
     }
     private func relativeTime(at now: Date) -> String {
-        let minutes = max(0, Int(now.timeIntervalSince(entry.capturedAt) / 60))
-        if minutes < 1 { return "现在" }
-        if minutes < 60 { return "\(minutes) 分钟前" }
-        if minutes < 1440 { return "\(minutes / 60) 小时前" }
-        return "\(minutes / 1440) 天前"
+        return L10n.relativeTime(entry.capturedAt, now: now)
     }
     private var detail: String {
         switch entry.kind {
-        case .text: "\(entry.text.count) 个字符"
+        case .text: L10n.count(entry.text.count, .characters)
         case .link: ""
         case .image: "\(entry.pixelWidth ?? 0) × \(entry.pixelHeight ?? 0)"
-        case .files: "\(entry.filePaths.count) 个文件"
+        case .files: L10n.count(entry.filePaths.count, .files)
         }
     }
 }

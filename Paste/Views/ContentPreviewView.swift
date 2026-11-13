@@ -17,13 +17,13 @@ struct ContentPreviewView: View {
                     Image(systemName: entry.kind.symbol).foregroundStyle(.secondary)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(entry.title).font(.system(size: 15, weight: .semibold)).lineLimit(1)
-                        Text("\(entry.source.name) · \(entry.capturedAt.formatted(date: .abbreviated, time: .shortened))")
+                        Text("\(entry.source.name) · \(L10n.date(entry.capturedAt))")
                             .font(.system(size: 11)).foregroundStyle(.secondary)
                     }
                     Spacer()
                     Button { state.toggleFavorite(entry) } label: { Image(systemName: entry.isFavorite ? "star.fill" : "star") }
-                        .accessibilityLabel(entry.isFavorite ? "取消收藏" : "收藏")
-                    Button(action: close) { Image(systemName: "xmark") }.accessibilityLabel("关闭预览")
+                        .accessibilityLabel(entry.isFavorite ? L("取消收藏") : L("收藏"))
+                    Button(action: close) { Image(systemName: "xmark") }.accessibilityLabel(L("关闭预览"))
                 }.buttonStyle(.borderless).padding(20)
                 Divider()
                 Group {
@@ -35,7 +35,7 @@ struct ContentPreviewView: View {
                             TransparencyGrid()
                             if loading { ProgressView() }
                             else if let image { Image(nsImage: image).resizable().scaledToFit().padding(16) }
-                            else { Text(error ?? "图片无法显示").foregroundStyle(.secondary) }
+                            else { Text(error ?? L("图片无法显示")).foregroundStyle(.secondary) }
                         }
                     case .files:
                         ScrollView {
@@ -45,10 +45,10 @@ struct ContentPreviewView: View {
                                         Image(nsImage: NSWorkspace.shared.icon(forFile: path)).resizable().scaledToFit().frame(width: 32, height: 32)
                                         VStack(alignment: .leading, spacing: 5) {
                                             Text(URL(fileURLWithPath: path).lastPathComponent).font(.system(size: 13, weight: .medium))
-                                            Text(path).font(.system(size: 11)).foregroundStyle(.secondary).textSelection(.enabled)
-                                            if missingFiles.contains(path) { Text("原文件已移动或删除").font(.system(size: 11)).foregroundStyle(.orange) }
+                                            Text(path).environment(\.layoutDirection, .leftToRight).font(.system(size: 11)).foregroundStyle(.secondary).textSelection(.enabled)
+                                            if missingFiles.contains(path) { Text(L("原文件已移动或删除")).font(.system(size: 11)).foregroundStyle(.orange) }
                                         }.frame(maxWidth: .infinity, alignment: .leading)
-                                        Button("显示") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)]) }
+                                        Button(L("显示")) { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)]) }
                                             .disabled(loading || missingFiles.contains(path))
                                     }.padding(16)
                                     Divider()
@@ -62,11 +62,11 @@ struct ContentPreviewView: View {
                     Text(detail(entry)).font(.system(size: 11)).foregroundStyle(.secondary)
                     Spacer()
                     if entry.kind == .image {
-                        Button("打开原图") { NSWorkspace.shared.open(state.repository.imageURL(for: entry.id)) }.disabled(image == nil)
+                        Button(L("打开原图")) { NSWorkspace.shared.open(state.repository.imageURL(for: entry.id)) }.disabled(image == nil)
                     }
-                    Button("删除记录", role: .destructive) { state.remove(entry) }
-                    Button("复制") { state.copy(entry) }.disabled(state.isCopying || !missingFiles.isEmpty)
-                    Button("粘贴") { state.paste(entry) }.disabled(state.isCopying || !missingFiles.isEmpty)
+                    Button(L("删除记录"), role: .destructive) { state.remove(entry) }
+                    Button(L("复制")) { state.copy(entry) }.disabled(state.isCopying || !missingFiles.isEmpty)
+                    Button(L("粘贴")) { state.paste(entry) }.disabled(state.isCopying || !missingFiles.isEmpty)
                 }.padding(16)
                 if let message = state.message {
                     Text(message).font(.system(size: 11)).foregroundStyle(.secondary).textSelection(.enabled).padding(.horizontal, 16).padding(.bottom, 12)
@@ -75,14 +75,15 @@ struct ContentPreviewView: View {
         }
         .frame(minWidth: 420, maxWidth: .infinity, minHeight: 270, maxHeight: .infinity)
         .background(Color(nsColor: .windowBackgroundColor))
+        .localizedInterface()
         .task(id: state.previewID) { await loadPreview() }
     }
 
     private func detail(_ entry: ClipboardEntry) -> String {
         switch entry.kind {
         case .image: "\(entry.pixelWidth ?? 0) × \(entry.pixelHeight ?? 0) · \(ByteCountFormatter.string(fromByteCount: Int64(entry.byteCount), countStyle: .file))"
-        case .files: "\(entry.filePaths.count) 个文件 · 仅保存引用"
-        case .text, .link: "\(entry.richTextData == nil ? "纯文本" : "富文本") · \(entry.text.count) 个字符"
+        case .files: L("\(L10n.count(entry.filePaths.count, .files)) · 仅保存引用")
+        case .text, .link: "\(entry.richTextData == nil ? L("纯文本") : L("富文本")) · \(L10n.count(entry.text.count, .characters))"
         }
     }
 
@@ -98,14 +99,14 @@ struct ContentPreviewView: View {
             guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
                   let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true,
                       kCGImageSourceThumbnailMaxPixelSize: 1600, kCGImageSourceCreateThumbnailWithTransform: true] as CFDictionary) else {
-                return (nil, [], "图片资源已丢失或无法读取。")
+                return (nil, [], L("图片资源已丢失或无法读取。"))
             }
             let data = NSMutableData()
             guard let destination = CGImageDestinationCreateWithData(data, UTType.png.identifier as CFString, 1, nil) else {
-                return (nil, [], "无法生成预览。")
+                return (nil, [], L("无法生成预览。"))
             }
             CGImageDestinationAddImage(destination, cgImage, nil)
-            guard CGImageDestinationFinalize(destination) else { return (nil, [], "无法生成预览。") }
+            guard CGImageDestinationFinalize(destination) else { return (nil, [], L("无法生成预览。")) }
             return (data as Data, [], nil)
         }.value
         guard !Task.isCancelled, state.previewID == entry.id else { return }
@@ -137,7 +138,7 @@ struct SelectableTextView: NSViewRepresentable {
         view.autoresizingMask = [.width]
         view.textContainer?.widthTracksTextView = true
         view.layoutManager?.allowsNonContiguousLayout = true
-        view.setAccessibilityLabel("完整内容")
+        view.setAccessibilityLabel(L("完整内容"))
         scroll.documentView = view
         return scroll
     }

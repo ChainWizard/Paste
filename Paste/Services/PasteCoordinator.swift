@@ -7,7 +7,7 @@ struct PasteTarget: Equatable, Sendable {
     var bundleID: String?
     var launchDate: Date?
     @MainActor init(_ app: NSRunningApplication) {
-        pid = app.processIdentifier; name = app.localizedName ?? "原应用"; bundleID = app.bundleIdentifier; launchDate = app.launchDate
+        pid = app.processIdentifier; name = app.localizedName ?? L("原应用"); bundleID = app.bundleIdentifier; launchDate = app.launchDate
     }
     init(pid: pid_t, name: String, bundleID: String? = nil, launchDate: Date? = nil) {
         self.pid = pid; self.name = name; self.bundleID = bundleID; self.launchDate = launchDate
@@ -47,30 +47,30 @@ final class PasteCoordinator {
         let payload = try await ClipboardPayload.prepare(entry, imageURL: imageURL, plainText: plainText)
         guard request == generation, !Task.isCancelled else { return .cancelled }
         let version = try environment.write(payload)
-        guard environment.isTrusted else { return .copied("已复制。启用辅助功能后可直接粘贴；现在可回原应用按 ⌘V。") }
-        guard let target else { return .copied("已复制，未找到原应用，请手动切回后按 ⌘V。") }
-        guard environment.isRunning(target) else { return .copied("已复制，\(target.name) 已退出，请在需要的应用中手动粘贴。") }
+        guard environment.isTrusted else { return .copied(L("已复制。启用辅助功能后可直接粘贴；现在可回原应用按 ⌘V。")) }
+        guard let target else { return .copied(L("已复制，未找到原应用，请手动切回后按 ⌘V。")) }
+        guard environment.isRunning(target) else { return .copied(L("已复制，\(target.name) 已退出，请在需要的应用中手动粘贴。")) }
         guard environment.frontmostPID == target.pid || environment.frontmostPID == environment.ownPID else {
-            return .copied("已复制。前台应用已变化，已取消自动粘贴。")
+            return .copied(L("已复制。前台应用已变化，已取消自动粘贴。"))
         }
         closePanel()
         if environment.frontmostPID != target.pid, !environment.activate(target) {
-            return .copied("已复制，无法切回 \(target.name)，请手动粘贴。")
+            return .copied(L("已复制，无法切回 \(target.name)，请手动粘贴。"))
         }
         // Give the non-activating panel time to relinquish keyboard focus.
         for _ in 0..<20 {
             await environment.waitForFocus()
             guard request == generation, !Task.isCancelled else { return .cancelled }
-            guard environment.isRunning(target) else { return .copied("已复制，目标应用已退出，已取消自动粘贴。") }
-            guard environment.clipboardVersion == version else { return .copied("剪贴板已被更新，已取消自动粘贴。") }
+            guard environment.isRunning(target) else { return .copied(L("已复制，目标应用已退出，已取消自动粘贴。")) }
+            guard environment.clipboardVersion == version else { return .copied(L("剪贴板已被更新，已取消自动粘贴。")) }
             if environment.frontmostPID == target.pid {
-                guard environment.isTrusted else { return .copied("已复制，辅助功能权限已变化，请手动粘贴。") }
+                guard environment.isTrusted else { return .copied(L("已复制，辅助功能权限已变化，请手动粘贴。")) }
                 try environment.postPaste(to: target)
-                return .sent("已向 \(target.name) 发送粘贴指令。")
+                return .sent(L("已向 \(target.name) 发送粘贴指令。"))
             }
-            guard environment.frontmostPID == environment.ownPID else { return .copied("前台应用已变化，已取消自动粘贴。") }
+            guard environment.frontmostPID == environment.ownPID else { return .copied(L("前台应用已变化，已取消自动粘贴。")) }
         }
-        return .copied("已复制，\(target.name) 尚未获得焦点，请手动粘贴。")
+        return .copied(L("已复制，\(target.name) 尚未获得焦点，请手动粘贴。"))
     }
 }
 
@@ -110,5 +110,5 @@ final class SystemPasteEnvironment: PasteEnvironment {
 
 enum PasteFailure: Error, LocalizedError {
     case cannotSend
-    var errorDescription: String? { "内容已复制，但未能发送粘贴指令，请手动粘贴。" }
+    var errorDescription: String? { L("内容已复制，但未能发送粘贴指令，请手动粘贴。") }
 }

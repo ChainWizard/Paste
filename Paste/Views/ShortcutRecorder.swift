@@ -11,7 +11,7 @@ struct ShortcutRecorder: View {
             NativeShortcutRecorder(shortcut: shortcut, onRecording: onRecording, onChange: onChange, enabled: enabled)
             if enabled, let onClear {
                 Button(action: onClear) { Image(systemName: "xmark").font(.system(size: 10)).frame(width: 23, height: 24) }
-                    .buttonStyle(.plain).foregroundStyle(.secondary).help("删除快捷键")
+                    .buttonStyle(.plain).foregroundStyle(.secondary).help(L("删除快捷键"))
             }
         }.background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 6))
             .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.primary.opacity(0.12), lineWidth: 1))
@@ -27,11 +27,11 @@ private struct NativeShortcutRecorder: NSViewRepresentable {
         let button = ShortcutRecorderButton()
         button.isBordered = false
         button.font = .systemFont(ofSize: 13)
-        button.setAccessibilityLabel("录制唤起快捷键")
+        button.setAccessibilityLabel(L("录制唤起快捷键"))
         return button
     }
     func updateNSView(_ button: ShortcutRecorderButton, context: Context) {
-        button.shortcutTitle = enabled ? shortcut.display : "录制快捷键"
+        button.shortcutTitle = enabled ? shortcut.display : L("录制快捷键")
         button.onRecording = onRecording
         button.onChange = onChange
         if !button.recording { button.title = button.shortcutTitle }
@@ -49,7 +49,7 @@ final class ShortcutRecorderButton: NSButton {
     private func startRecording() {
         guard !recording else { return }
         window?.makeFirstResponder(self)
-        recording = true; title = "按下组合键…"; onRecording?(true)
+        recording = true; title = L("按下组合键…"); onRecording?(true)
     }
     private func finish() {
         guard recording else { return }

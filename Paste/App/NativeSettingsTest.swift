@@ -16,7 +16,7 @@ enum NativeSettingsTest {
         func expect(_ valid: Bool, _ message: String) { if !valid { failures.append(message) } }
         let window = NativeTestWindow(contentRect: NSRect(origin: .zero, size: SettingsView.size), styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
-        window.contentView = NSHostingView(rootView: SettingsView(state: state, section: "通用"))
+        window.contentView = NSHostingView(rootView: SettingsView(state: state, section: "general"))
         window.center(); window.orderFront(nil)
         defer { window.close() }
         try await Task.sleep(for: .milliseconds(200))

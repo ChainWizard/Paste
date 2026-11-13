@@ -7,10 +7,10 @@ enum LoginItemStatus: Equatable {
     var isRequested: Bool { self == .enabled || self == .requiresApproval }
     var description: String {
         switch self {
-        case .disabled: "未启用"
-        case .enabled: "已启用，将在登录 Mac 时启动"
-        case .requiresApproval: "等待在系统设置中批准"
-        case .unavailable: "系统未找到可注册的应用"
+        case .disabled: L("未启用")
+        case .enabled: L("已启用，将在登录 Mac 时启动")
+        case .requiresApproval: L("等待在系统设置中批准")
+        case .unavailable: L("系统未找到可注册的应用")
         }
     }
 }
@@ -55,7 +55,7 @@ final class LoginItemController: ObservableObject {
     func openSettings() { if !readOnly { service.openSettings() } }
     func setEnabled(_ enabled: Bool) {
         guard !isChanging else { return }
-        guard !readOnly else { errorMessage = "测试模式不会修改系统登录项。"; return }
+        guard !readOnly else { errorMessage = L("测试模式不会修改系统登录项。"); return }
         refresh()
         if enabled == status.isRequested { return }
         isChanging = true; errorMessage = nil
@@ -64,7 +64,7 @@ final class LoginItemController: ObservableObject {
             do {
                 if enabled { try service.enable() }
                 else { try await service.disable() }
-            } catch { errorMessage = "未能更新登录项：\(error.localizedDescription)" }
+            } catch { errorMessage = L("未能更新登录项：\(error.localizedDescription)") }
         }
     }
 }

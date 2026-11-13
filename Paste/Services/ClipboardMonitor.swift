@@ -17,7 +17,7 @@ final class ClipboardMonitor {
 
     init(pasteboard: NSPasteboard = .general, sourceProvider: @escaping () -> CaptureSource = {
         let application = NSWorkspace.shared.frontmostApplication
-        return CaptureSource(name: application?.localizedName ?? "未知应用", bundleID: application?.bundleIdentifier)
+        return CaptureSource(name: application?.localizedName ?? L("未知应用"), bundleID: application?.bundleIdentifier)
     }, onCapture: @escaping (ClipboardCapture) -> Void, onError: @escaping (String) -> Void) {
         self.pasteboard = pasteboard
         self.sourceProvider = sourceProvider

@@ -5,7 +5,7 @@ import UniformTypeIdentifiers
 
 enum PanelPlacement: String, CaseIterable {
     case bottom, top
-    var title: String { self == .bottom ? "底部" : "顶部" }
+    var title: String { self == .bottom ? L("底部") : L("顶部") }
 }
 
 @MainActor
@@ -21,7 +21,7 @@ final class AppState: ObservableObject {
     @Published private(set) var shortcutEnabled: Bool
     @Published private(set) var nextBoardShortcutEnabled: Bool
     @Published private(set) var previousBoardShortcutEnabled: Bool
-    @Published var settingsSection = "通用"
+    @Published var settingsSection = "general"
     @Published var linkPreviewsEnabled: Bool { didSet { defaults.set(linkPreviewsEnabled, forKey: "linkPreviewsEnabled") } }
     var canFetchLinkPreviews: Bool { linkPreviewsEnabled && allowsSystemChanges }
     @Published var soundEffects: Bool { didSet { defaults.set(soundEffects, forKey: "soundEffects") } }
@@ -40,12 +40,12 @@ final class AppState: ObservableObject {
     @Published private(set) var pinboards: [Pinboard] = []
     @Published var selectedPinboardID: UUID? { didSet { refreshSearch() } }
     @Published var sourceFilter: String? { didSet { refreshSearch() } }
-    @Published var dateFilter = "全部时间" { didSet { refreshSearch() } }
+    @Published var dateFilter = "anyTime" { didSet { refreshSearch() } }
     @Published var boardEditor: Pinboard?
     @Published var boardRemoval: Pinboard?
     @Published var textEditor: TextEditRequest?
     @Published var renameEntry: ClipboardEntry?
-    @Published var contentFilter = "全部" { didSet { refreshSearch() } }
+    @Published var contentFilter = "all" { didSet { refreshSearch() } }
     @Published private(set) var entries: [ClipboardEntry] = []
     @Published private(set) var isReady = false
     @Published var message: String?
@@ -146,7 +146,7 @@ final class AppState: ObservableObject {
     }
     func setBoardShortcut(_ value: KeyboardShortcut, forward: Bool) {
         guard value.isValid, value != shortcut, value != (forward ? previousBoardShortcut : nextBoardShortcut) else {
-            settingsMessage = "这个快捷键无效或已被占用。"; return
+            settingsMessage = L("这个快捷键无效或已被占用。"); return
         }
         if forward { nextBoardShortcut = value; nextBoardShortcutEnabled = true }
         else { previousBoardShortcut = value; previousBoardShortcutEnabled = true }
@@ -202,11 +202,11 @@ final class AppState: ObservableObject {
         let calendar = Calendar.current
         let start = calendar.startOfDay(for: .now)
         switch dateFilter {
-        case "今天": entries = entries.filter { $0.capturedAt >= start }
-        case "昨天":
+        case "today": entries = entries.filter { $0.capturedAt >= start }
+        case "yesterday":
             let yesterday = calendar.date(byAdding: .day, value: -1, to: start)!
             entries = entries.filter { $0.capturedAt >= yesterday && $0.capturedAt < start }
-        case "本周":
+        case "thisWeek":
             let week = calendar.dateInterval(of: .weekOfYear, for: .now)!.start
             entries = entries.filter { $0.capturedAt >= week }
         default: break
@@ -351,12 +351,12 @@ final class AppState: ObservableObject {
     func beginBoardCreation() {
         commitBoardEditing()
         searchExpanded = false; query = ""
-        boardEditor = Pinboard(name: "未命名", color: Pinboard.colors[pinboards.count % Pinboard.colors.count])
+        boardEditor = Pinboard(name: L("未命名"), color: Pinboard.colors[pinboards.count % Pinboard.colors.count])
     }
     func commitBoardEditing() {
         guard var board = boardEditor else { return }
         board.name = board.name.trimmingCharacters(in: .whitespacesAndNewlines)
-        if board.name.isEmpty { board.name = "未命名" }
+        if board.name.isEmpty { board.name = L("未命名") }
         boardEditor = nil
         savePinboard(board)
     }
@@ -418,7 +418,7 @@ final class AppState: ObservableObject {
     }
     func clear(includeFavorites: Bool) {
         submit({ [repository] in try await repository.clear(includeFavorites: includeFavorites) }, onSuccess: { [weak self] in
-            self?.settingsMessage = includeFavorites ? "已清空全部历史。原文件未被删除。" : "已清空普通历史，收藏、分类板内容和原文件已保留。"
+            self?.settingsMessage = includeFavorites ? L("已清空全部历史。原文件未被删除。") : L("已清空普通历史，收藏、分类板内容和原文件已保留。")
         })
     }
     func cleanExpired() {
@@ -444,13 +444,13 @@ final class AppState: ObservableObject {
         guard isReady, !isApplyingPolicy else { return }
         isApplyingPolicy = true
         submit({ [repository] in try await repository.updatePolicy(candidate) }, onFailure: { [weak self] error in
-            self?.isApplyingPolicy = false; self?.settingsMessage = "设置未保存：\(error.localizedDescription)"
+            self?.isApplyingPolicy = false; self?.settingsMessage = L("设置未保存：\(error.localizedDescription)")
         }, onSuccess: { [weak self] in
-            self?.isApplyingPolicy = false; self?.settingsMessage = "存储设置已保存。"
+            self?.isApplyingPolicy = false; self?.settingsMessage = L("存储设置已保存。")
         })
     }
     func showDataDirectory() {
-        if !NSWorkspace.shared.open(repository.directory) { settingsMessage = "暂时无法打开数据文件夹，可以在访达中使用上方路径查看。" }
+        if !NSWorkspace.shared.open(repository.directory) { settingsMessage = L("暂时无法打开数据文件夹，可以在访达中使用上方路径查看。") }
     }
 
     func addExcludedApplications(_ applications: [ExcludedApplication]) {
@@ -465,12 +465,12 @@ final class AppState: ObservableObject {
             defaults.set(data, forKey: "excludedApplications")
             excludedApplications = applications
             monitor?.excludedBundleIDs = Set(applications.map(\.bundleID))
-            settingsMessage = "忽略列表已保存，仅影响之后的复制记录。"
+            settingsMessage = L("忽略列表已保存，仅影响之后的复制记录。")
         } catch { settingsMessage = error.localizedDescription }
     }
     func chooseExcludedApplications() {
         let picker = NSOpenPanel()
-        picker.title = "选择要忽略的应用"
+        picker.title = L("选择要忽略的应用")
         picker.allowedContentTypes = [.applicationBundle]
         picker.canChooseDirectories = false
         picker.allowsMultipleSelection = true
@@ -498,7 +498,7 @@ final class AppState: ObservableObject {
                 try payload.write(to: self.copyPasteboard)
                 self.monitor?.discardCurrentChange()
                 self.playFeedback()
-                self.message = "已复制，可回到原应用按 ⌘V 粘贴。"
+                self.message = L("已复制，可回到原应用按 ⌘V 粘贴。")
                 onSuccess?()
             } catch { self.message = error.localizedDescription }
         }
@@ -533,14 +533,14 @@ final class AppState: ObservableObject {
     func stopGlobalShortcut() { globalHotKey?.stop(); globalHotKey = nil; shortcutRegistered = false }
     func refreshAccessibility() { accessibilityGranted = AXIsProcessTrusted() }
     func requestAccessibility() {
-        guard allowsSystemChanges else { settingsMessage = "测试模式不会修改系统权限。"; return }
+        guard allowsSystemChanges else { settingsMessage = L("测试模式不会修改系统权限。"); return }
         // Public AX option key; a literal avoids importing its mutable C global into Swift 6.
         let options = ["AXTrustedCheckOptionPrompt": true] as CFDictionary
         accessibilityGranted = AXIsProcessTrustedWithOptions(options)
         if !accessibilityGranted,
            let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"),
            !NSWorkspace.shared.open(url) {
-            settingsMessage = "请在系统设置 → 隐私与安全性 → 辅助功能中开启 Paste。"
+            settingsMessage = L("请在系统设置 → 隐私与安全性 → 辅助功能中开启 Paste。")
         }
     }
     func cancelPendingPaste() { pasteCoordinator.cancel() }
@@ -599,9 +599,9 @@ final class AppState: ObservableObject {
 struct ClearHistoryRequest: Identifiable {
     let includeFavorites: Bool
     var id: Bool { includeFavorites }
-    var title: String { includeFavorites ? "清空全部历史？" : "清空普通历史？" }
+    var title: String { includeFavorites ? L("清空全部历史？") : L("清空普通历史？") }
     var explanation: String {
-        includeFavorites ? "所有历史、收藏和分类板中的记录将被删除。原文件不受影响，此操作无法撤销。" : "未收藏且未固定的历史记录将被删除。收藏、分类板内容和原文件会保留，此操作无法撤销。"
+        includeFavorites ? L("所有历史、收藏和分类板中的记录将被删除。原文件不受影响，此操作无法撤销。") : L("未收藏且未固定的历史记录将被删除。收藏、分类板内容和原文件会保留，此操作无法撤销。")
     }
 }
 

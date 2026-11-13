@@ -167,19 +167,19 @@ struct PermissionIllustration: View {
             HStack(spacing: 0) {
                 VStack(alignment: .leading, spacing: 12) {
                     HStack(spacing: 4) { Circle().fill(.red); Circle().fill(.yellow); Circle().fill(.green) }.frame(width: 32, height: 7).padding(.bottom, 8)
-                    Label("通知", systemImage: "bell.badge")
-                    Label("声音", systemImage: "speaker.wave.2")
-                    Label("专注模式", systemImage: "moon")
-                    Label("屏幕使用时间", systemImage: "hourglass")
+                    Label(L("通知"), systemImage: "bell.badge")
+                    Label(L("声音"), systemImage: "speaker.wave.2")
+                    Label(L("专注模式"), systemImage: "moon")
+                    Label(L("屏幕使用时间"), systemImage: "hourglass")
                     Spacer(minLength: 0)
-                    Text("隐私与安全性").foregroundStyle(.white).padding(5).background(.blue, in: RoundedRectangle(cornerRadius: 4))
+                    Text(L("隐私与安全性")).foregroundStyle(.white).padding(5).background(.blue, in: RoundedRectangle(cornerRadius: 4))
                 }.font(.system(size: 9)).padding(10).frame(width: 112).background(.white.opacity(0.65))
                 VStack(alignment: .leading, spacing: 12) {
-                    Text("辅助功能").font(.system(size: 11, weight: .semibold))
-                    Text("允许以下应用控制你的电脑。").font(.system(size: 8)).foregroundStyle(.secondary)
+                    Text(L("辅助功能")).font(.system(size: 11, weight: .semibold))
+                    Text(L("允许以下应用控制你的电脑。")).font(.system(size: 8)).foregroundStyle(.secondary)
                     HStack { BrandIcon(size: 26); Text("Paste"); Spacer(); Image(systemName: granted ? "checkmark.circle.fill" : "switch.2").foregroundStyle(.blue).font(.system(size: 20)) }
                         .font(.system(size: 11)).padding(8).background(.white, in: RoundedRectangle(cornerRadius: 10)).shadow(color: .black.opacity(0.15), radius: 8, y: 3)
-                    HStack { Image(systemName: "terminal"); Text("终端"); Spacer() }.font(.system(size: 10)).padding(.horizontal, 8)
+                    HStack { Image(systemName: "terminal"); Text(L("终端")); Spacer() }.font(.system(size: 10)).padding(.horizontal, 8)
                     Spacer(minLength: 0)
                 }.padding(12).frame(width: 208).background(.white.opacity(0.88))
             }.frame(height: 174).clipShape(RoundedRectangle(cornerRadius: 10)).offset(y: 20)
@@ -194,12 +194,12 @@ struct ReadyIllustration: View {
                 LinearGradient(colors: [Color(red: 1, green: 0.75, blue: 0.30), .orange], startPoint: .topLeading, endPoint: .bottomTrailing)
                 VStack(alignment: .leading, spacing: 7) {
                     HStack { Circle().fill(.red); Circle().fill(.yellow); Circle().fill(.green); Spacer() }.frame(width: 40, height: 6)
-                    Text("你的内容，随时找回。").font(.system(size: 10, weight: .medium))
+                    Text(L("你的内容，随时找回。")).font(.system(size: 10, weight: .medium))
                     ForEach(0..<3) { _ in Capsule().fill(.gray.opacity(0.18)).frame(height: 2) }
                     Spacer()
                 }.padding(12).frame(width: 190, height: 100).background(.white.opacity(0.95), in: RoundedRectangle(cornerRadius: 5)).offset(y: -48)
                 HStack(spacing: 7) {
-                    ForEach(Array(["文本", "链接", "图片", "文件"].enumerated()), id: \.offset) { index, label in
+                    ForEach(Array([L("文本"), L("链接"), L("图片"), L("文件")].enumerated()), id: \.offset) { index, label in
                         VStack(alignment: .leading, spacing: 5) {
                             Text(label).font(.system(size: 7, weight: .semibold)).foregroundStyle(.white).padding(4).frame(maxWidth: .infinity, alignment: .leading).background([Color.blue, .green, .orange, .purple][index])
                             Image(systemName: ["text.alignleft", "link", "photo", "doc"][index]).foregroundStyle(.gray).padding(.leading, 6)
@@ -219,4 +219,15 @@ struct SecondaryActionStyle: ButtonStyle {
             .padding(.horizontal, 24).padding(.vertical, 10)
             .foregroundStyle(.secondary).background(Color.primary.opacity(configuration.isPressed ? 0.10 : 0.06), in: Capsule())
     }
+}
+
+/// Set both: Locale alone does not change SwiftUI layout direction in an AppKit host.
+extension View {
+    func localizedInterface() -> some View {
+        environment(\.locale, L10n.locale)
+            .environment(\.layoutDirection, L10n.isRTL ? .rightToLeft : .leftToRight)
+    }
+}
+extension String {
+    var widthForPanel: CGFloat { (self as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 12, weight: .medium)]).width }
 }

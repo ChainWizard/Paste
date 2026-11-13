@@ -4,7 +4,12 @@ import CryptoKit
 enum ContentKind: String, Codable, CaseIterable, Sendable {
     case text, link, image, files
     var title: String {
-        switch self { case .text: "文本"; case .link: "链接"; case .image: "图片"; case .files: "文件" }
+        switch self { case .text: L("文本"); case .link: L("链接"); case .image: L("图片"); case .files: L("文件") }
+    }
+    static func matchesFilter(_ filter: String, entryKind: ContentKind) -> Bool {
+        let legacy = ["全部": "all", "文本": "text", "链接": "link", "图片": "image", "文件": "files"]
+        let identifier = legacy[filter] ?? filter
+        return identifier == "all" || identifier == entryKind.rawValue
     }
     var symbol: String {
         switch self { case .text: "text.alignleft"; case .link: "link"; case .image: "photo"; case .files: "doc.on.doc" }
@@ -47,12 +52,12 @@ struct ClipboardEntry: Identifiable, Codable, Equatable, Sendable {
     var title: String {
         if let customTitle, !customTitle.isEmpty { return customTitle }
         switch kind {
-        case .text: return String(text.prefix(160).split(whereSeparator: \.isNewline).first ?? "文本")
+        case .text: return text.prefix(160).split(whereSeparator: \.isNewline).first.map(String.init) ?? L("文本")
         case .link: return URL(string: text)?.host ?? text
-        case .image: return "复制的图片"
+        case .image: return L("复制的图片")
         case .files:
-            let name = filePaths.first.map { URL(fileURLWithPath: $0).lastPathComponent } ?? "文件"
-            return filePaths.count > 1 ? "\(name) 等 \(filePaths.count) 个文件" : name
+            let name = filePaths.first.map { URL(fileURLWithPath: $0).lastPathComponent } ?? L("文件")
+            return filePaths.count > 1 ? "\(name) · \(L10n.count(filePaths.count, .files))" : name
         }
     }
 
@@ -95,14 +100,14 @@ enum HistoryFailure: Error, LocalizedError {
     case notLoaded, unsupportedVersion, invalidArchive, invalidPolicy, contentTooLarge, storageFull, invalidImage, favoritesExceedPolicy
     var errorDescription: String? {
         switch self {
-        case .notLoaded: return "历史尚未成功读取，已停止写入以保护现有数据。"
-        case .unsupportedVersion: return "历史版本不受支持，现有数据已保留。"
-        case .invalidArchive: return "历史文件内容异常，现有数据已保留。"
-        case .invalidPolicy: return "请填写整数：保留 0–3650 天（0 为不过期），1–100000 条记录，容量 1–476837 MB。"
-        case .favoritesExceedPolicy: return "新上限小于收藏与分类板内容占用，请先减少固定内容或提高上限。固定内容不会自动删除。"
-        case .contentTooLarge: return "内容过大，已跳过。文本最多 1 MB，图片最多 20 MB、4000 万像素。"
-        case .storageFull: return "容量或条目上限不足，请清理历史或收藏，或提高上限。"
-        case .invalidImage: return "无法读取这张图片，已跳过。"
+        case .notLoaded: return L("历史尚未成功读取，已停止写入以保护现有数据。")
+        case .unsupportedVersion: return L("历史版本不受支持，现有数据已保留。")
+        case .invalidArchive: return L("历史文件内容异常，现有数据已保留。")
+        case .invalidPolicy: return L("请填写整数：保留 0–3650 天（0 为不过期），1–100000 条记录，容量 1–476837 MB。")
+        case .favoritesExceedPolicy: return L("新上限小于收藏与分类板内容占用，请先减少固定内容或提高上限。固定内容不会自动删除。")
+        case .contentTooLarge: return L("内容过大，已跳过。文本最多 1 MB，图片最多 20 MB、4000 万像素。")
+        case .storageFull: return L("容量或条目上限不足，请清理历史或收藏，或提高上限。")
+        case .invalidImage: return L("无法读取这张图片，已跳过。")
         }
     }
 }

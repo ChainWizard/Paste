@@ -5,14 +5,14 @@ struct StorageSettingsDraft {
     var maximumItems: String
     var maximumMegabytes: String
     init(policy: HistoryPolicy) {
-        retentionDays = String(policy.retentionDays)
-        maximumItems = String(policy.maximumItems)
-        maximumMegabytes = String(max(1, (policy.maximumBytes + 1_048_575) / 1_048_576))
+        retentionDays = L10n.number(policy.retentionDays)
+        maximumItems = L10n.number(policy.maximumItems)
+        maximumMegabytes = L10n.number(max(1, (policy.maximumBytes + 1_048_575) / 1_048_576))
     }
     func validated() throws -> HistoryPolicy {
-        guard let days = Int(retentionDays.trimmingCharacters(in: .whitespaces)),
-              let items = Int(maximumItems.trimmingCharacters(in: .whitespaces)),
-              let megabytes = Int(maximumMegabytes.trimmingCharacters(in: .whitespaces)),
+        guard let days = L10n.integer(retentionDays),
+              let items = L10n.integer(maximumItems),
+              let megabytes = L10n.integer(maximumMegabytes),
               (1...476_837).contains(megabytes) else { throw HistoryFailure.invalidPolicy }
         let policy = HistoryPolicy(retentionDays: days, maximumItems: items, maximumBytes: megabytes * 1_048_576)
         try policy.validate()

@@ -39,7 +39,7 @@ private final class FakePasteEnvironment: PasteEnvironment {
         #expect(environment.copied && hidden)
         #expect(environment.waits == 1)
         #expect(environment.posted == [target])
-        #expect(outcome == .sent("已向 目标编辑器 发送粘贴指令。"))
+        #expect(outcome == .sent(L("已向 \(target.name) 发送粘贴指令。")))
     }
     @Test func permissionDeniedCopiesWithoutSwitchingOrPosting() async throws {
         let environment = FakePasteEnvironment(); environment.isTrusted = false
@@ -109,7 +109,7 @@ private final class FakePasteEnvironment: PasteEnvironment {
         let coordinator = PasteCoordinator(environment: environment)
         let result = try await coordinator.paste(text, imageURL: imageURL, target: target) {}
         #expect(environment.waits == 20 && environment.posted.isEmpty && environment.copied)
-        #expect(result.message?.contains("尚未获得焦点") == true)
+        #expect(result.message == L("已复制，\(target.name) 尚未获得焦点，请手动粘贴。"))
     }
 
 }

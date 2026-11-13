@@ -21,5 +21,5 @@ struct ExcludedApplication: Identifiable, Codable, Equatable, Sendable {
 
 enum ExclusionFailure: Error, LocalizedError {
     case invalidApplication
-    var errorDescription: String? { "请选择具有有效应用标识的 .app 应用。" }
+    var errorDescription: String? { L("请选择具有有效应用标识的 .app 应用。") }
 }

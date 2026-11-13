@@ -47,6 +47,11 @@ enum NativeUITest {
         var failures: [String] = []
         func expect(_ value: Bool, _ name: String) { if !value { failures.append(name) } }
         expect(state.entries.count == 5, "fixture capture")
+        if let index = CommandLine.arguments.firstIndex(of: "--expected-language"), index + 1 < CommandLine.arguments.count {
+            expect(L10n.language == CommandLine.arguments[index + 1], "system preferred language resolved")
+        }
+        for language in L10n.supported { expect(L10n.bundle(for: language) != nil, "packaged language resource: \(language)") }
+        expect(L10n.string("搜索") != "搜索" || L10n.language == "zh-Hans", "search label is translated")
         let environment = SystemPasteEnvironment(onWrite: {})
         let original = PasteTarget(NSRunningApplication.current)
         print("Native process identity: pid=\(original.pid), ownPID=\(environment.ownPID), frontmost=\(String(describing: environment.frontmostPID))")
@@ -93,7 +98,7 @@ enum NativeUITest {
             expect(panel.contentView?.bounds.width == CGFloat(width), "\(name) frame")
         }
         state.beginBoardCreation()
-        expect(state.boardEditor?.name == "未命名" && panel.attachedSheet == nil, "new board uses inline untitled draft without a sheet")
+        expect(state.boardEditor?.name == L("未命名") && panel.attachedSheet == nil, "new board uses inline untitled draft without a sheet")
         try await Task.sleep(for: .milliseconds(100))
         try render(panel, to: output.appendingPathComponent("panel-inline-board.png"))
         let cancelBoard = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: panel.windowNumber, context: nil, characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}", isARepeat: false, keyCode: 53)!
@@ -130,9 +135,9 @@ enum NativeUITest {
         try render(panel, to: output.appendingPathComponent("panel-pinboard.png"))
         state.sourceFilter = "not-an-app"
         expect(state.filteredEntries.isEmpty, "source filter composes with board scope")
-        state.sourceFilter = nil; state.dateFilter = "昨天"
+        state.sourceFilter = nil; state.dateFilter = "yesterday"
         expect(state.filteredEntries.isEmpty, "date filter composes with board scope")
-        state.dateFilter = "全部时间"
+        state.dateFilter = "anyTime"
         state.cycleScope(by: 1)
         expect(state.selectedPinboardID == nil, "keyboard scope cycling wraps to history")
         state.removePinboard(boardFixture); await state.waitForPendingOperations()
@@ -164,7 +169,7 @@ enum NativeUITest {
         fflush(stdout)
         state.selectedID = state.filteredEntries.first?.id
         let before = state.selectedID
-        let right = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: panel.windowNumber, context: nil, characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: 124)!
+        let right = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: panel.windowNumber, context: nil, characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: L10n.isRTL ? 123 : 124)!
         expect(controller.handleKey(right), "right handled")
         expect(state.selectedID != before, "right selects next")
         let selected = state.selectedID
@@ -182,14 +187,14 @@ enum NativeUITest {
             if let window = controller.previewWindow { try render(window, to: output.appendingPathComponent("preview-\(kind.rawValue).png")) }
         }
         state.previewID = nil
-        for (section, name) in [("通用", "settings-general"), ("隐私", "settings-privacy"), ("键盘快捷键", "settings-keyboard")] {
+        for (section, name) in [("general", "settings-general"), ("privacy", "settings-privacy"), ("shortcuts", "settings-keyboard")] {
             let settings = NativeTestWindow(contentRect: NSRect(origin: .zero, size: SettingsView.size), styleMask: [.titled], backing: .buffered, defer: false)
             settings.isReleasedWhenClosed = false
             settings.contentView = NSHostingView(rootView: SettingsView(state: state, section: section))
             settings.center(); settings.orderFront(nil)
             try await Task.sleep(for: .milliseconds(200))
             try render(settings, to: output.appendingPathComponent("\(name).png"))
-            if section != "通用", let scroll = scrollView(in: settings.contentView!) {
+            if section != "general", let scroll = scrollView(in: settings.contentView!) {
                 let document = scroll.documentView!
                 let destination = document.isFlipped ? max(0, document.bounds.height - scroll.contentView.bounds.height) : 0
                 scroll.contentView.scroll(to: NSPoint(x: 0, y: destination)); scroll.reflectScrolledClipView(scroll.contentView)
@@ -241,11 +246,11 @@ enum NativeUITest {
         try await Task.sleep(for: .milliseconds(300))
         expect(state.filteredEntries.isEmpty, "search empty")
         try render(panel, to: output.appendingPathComponent("empty-search.png"))
-        state.query = ""; state.contentFilter = "图片"
+        state.query = ""; state.contentFilter = "image"
         expect(state.filteredEntries.count == 1 && state.filteredEntries.first?.kind == .image, "kind filter")
         if let item = state.selectedEntry { state.toggleFavorite(item) }
         await state.waitForPendingOperations()
-        state.favoritesOnly = true; state.contentFilter = "全部"
+        state.favoritesOnly = true; state.contentFilter = "all"
         expect(state.filteredEntries.count == 1 && state.filteredEntries[0].isFavorite, "favorite filter")
         state.clear(includeFavorites: false)
         await state.waitForPendingOperations()
@@ -259,7 +264,7 @@ enum NativeUITest {
         controller.hide(animated: false)
         failures += try await NativeSettingsTest.run()
         failures += try await checkPanelInteractions(output: output)
-        let report: [String: Any] = ["passed": failures.isEmpty, "failures": failures, "fixtureOnly": true, "checks": 102, "screens": NSScreen.screens.count, "accessibilityGranted": state.accessibilityGranted]
+        let report: [String: Any] = ["passed": failures.isEmpty, "failures": failures, "fixtureOnly": true, "checks": 109, "language": L10n.language, "rightToLeft": L10n.isRTL, "screens": NSScreen.screens.count, "accessibilityGranted": state.accessibilityGranted]
         let data = try JSONSerialization.data(withJSONObject: report, options: [.prettyPrinted, .sortedKeys])
         try data.write(to: output.appendingPathComponent("verification.json"))
         print(String(data: data, encoding: .utf8)!)
@@ -428,7 +433,7 @@ enum NativeUITest {
         try await Task.sleep(for: .milliseconds(200))
         let searchOrder = state.filteredEntries.map(\.id)
         state.selectedID = searchOrder.first
-        for (code, expected) in [(UInt16(124), searchOrder.last), (UInt16(123), searchOrder.first)] {
+        for (code, expected) in [(UInt16(L10n.isRTL ? 123 : 124), searchOrder.last), (UInt16(L10n.isRTL ? 124 : 123), searchOrder.first)] {
             controller.focusSearch()
             let arrow = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: controller.panel.windowNumber, context: nil, characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: code)!
             expect(controller.handleKey(arrow) && state.selectedID == expected && controller.panel.firstResponder === controller.panel.contentView && state.query == "测试", "arrow \(code) leaves search and selects a card without clearing query")

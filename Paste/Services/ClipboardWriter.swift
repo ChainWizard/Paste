@@ -46,9 +46,9 @@ enum ClipboardWriteFailure: Error, LocalizedError {
     case missingFiles, unavailableImage, writeFailed
     var errorDescription: String? {
         switch self {
-        case .missingFiles: "原文件已移动或删除，无法复制。可在预览中检查文件位置。"
-        case .unavailableImage: "图片资源不可用，请检查本地数据文件。"
-        case .writeFailed: "无法写入剪贴板，请重试。"
+        case .missingFiles: L("原文件已移动或删除，无法复制。可在预览中检查文件位置。")
+        case .unavailableImage: L("图片资源不可用，请检查本地数据文件。")
+        case .writeFailed: L("无法写入剪贴板，请重试。")
         }
     }
 }

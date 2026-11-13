@@ -35,28 +35,29 @@ struct ClipboardPanelView: View {
                     HStack(spacing: 8) {
                         Text(message).lineLimit(2)
                         Button { state.message = nil } label: { Image(systemName: "xmark.circle.fill") }
-                            .buttonStyle(.plain).accessibilityLabel("关闭提示")
+                            .buttonStyle(.plain).accessibilityLabel(L("关闭提示"))
                     }.font(.system(size: 11)).padding(.horizontal, 12).padding(.vertical, 7)
                         .background(.regularMaterial, in: Capsule()).padding(8)
                 }
             }
         }
+        .localizedInterface()
         .sheet(item: $state.textEditor) { request in TextItemEditor(state: state, request: request) }
         .sheet(item: $state.renameEntry) { entry in ItemNameEditor(state: state, entry: entry) }
-        .alert(deletion?.title ?? "确认删除？",
+        .alert(deletion?.title ?? L("确认删除？"),
                isPresented: Binding(get: { deletion != nil }, set: { if !$0 { state.boardRemoval = nil; state.clearRequest = nil } }),
                presenting: deletion) { request in
-            Button("取消", role: .cancel) {}
+            Button(L("取消"), role: .cancel) {}
             Button(request.actionTitle, role: .destructive, action: request.action)
         } message: { request in Text(request.explanation) }
     }
 
     private var deletion: PanelDeletion? {
         if let board = state.boardRemoval {
-            return PanelDeletion(title: "删除分类板？", explanation: "分类板中的内容会留在历史中，之后遵循历史保留设置。", actionTitle: "删除分类板", action: { state.removePinboard(board) })
+            return PanelDeletion(title: L("删除分类板？"), explanation: L("分类板中的内容会留在历史中，之后遵循历史保留设置。"), actionTitle: L("删除分类板"), action: { state.removePinboard(board) })
         }
         if let request = state.clearRequest {
-            return PanelDeletion(title: request.title, explanation: request.explanation, actionTitle: "清空", action: { state.clear(includeFavorites: request.includeFavorites) })
+            return PanelDeletion(title: request.title, explanation: request.explanation, actionTitle: L("清空"), action: { state.clear(includeFavorites: request.includeFavorites) })
         }
         return nil
     }
@@ -66,7 +67,7 @@ struct ClipboardPanelView: View {
         return ZStack {
             HStack(spacing: searching ? 10 : 12) {
                 Button(action: focusSearch) { Image(systemName: "magnifyingglass").font(.system(size: 15)) }
-                    .help("搜索 · ⌘F").accessibilityLabel("搜索")
+                    .help(L("搜索 · ⌘F")).accessibilityLabel(L("搜索"))
                     .foregroundStyle(hasFilters ? Color.accentColor : .primary)
                     .frame(width: searching ? 0 : 22).opacity(searching ? 0 : 1).clipped().accessibilityHidden(searching)
                 SearchField(text: $state.query, onReady: searchReady, onFocusChange: { state.searchFocused = $0 })
@@ -86,20 +87,20 @@ struct ClipboardPanelView: View {
                     .opacity(searching ? 1 : 0).clipped().allowsHitTesting(searching).accessibilityHidden(!searching)
                 if compact {
                     Menu {
-                        Button("剪贴板") { state.selectScope() }
-                        Button("收藏") { state.selectScope(favorites: true) }
+                        Button(L("剪贴板")) { state.selectScope() }
+                        Button(L("收藏")) { state.selectScope(favorites: true) }
                         ForEach(state.pinboards) { board in Button(board.name) { state.selectScope(board.id) } }
                         Divider()
-                        Button("新建分类板…") { state.beginBoardCreation() }
+                        Button(L("新建分类板…")) { state.beginBoardCreation() }
                     } label: {
                         if searching { Image(systemName: "clock.arrow.circlepath") }
-                        else { Text(state.selectedPinboardID.flatMap { id in state.pinboards.first { $0.id == id }?.name } ?? (state.favoritesOnly ? "收藏" : "剪贴板")) }
+                        else { Text(state.selectedPinboardID.flatMap { id in state.pinboards.first { $0.id == id }?.name } ?? (state.favoritesOnly ? L("收藏") : L("剪贴板"))) }
                     }.menuStyle(.borderlessButton).fixedSize()
                 } else {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 8) {
-                            scopeButton("剪贴板", symbol: "clock.arrow.circlepath", favorite: false)
-                            if state.favoritesOnly { scopeButton("收藏", symbol: "star", favorite: true) }
+                            scopeButton(L("剪贴板"), symbol: "clock.arrow.circlepath", favorite: false)
+                            if state.favoritesOnly { scopeButton(L("收藏"), symbol: "star", favorite: true) }
                             ForEach(state.pinboards.filter { $0.id != state.boardEditor?.id }) { board in boardTab(board) }
                         }.padding(.horizontal, 3).background(HiddenNativeScrollIndicators().frame(width: 0, height: 0).accessibilityHidden(true))
                     }.frame(width: boardStripWidth, height: 30)
@@ -110,7 +111,7 @@ struct ClipboardPanelView: View {
                 }
                 if !searching {
                     Button { state.beginBoardCreation() } label: { Image(systemName: "plus").font(.system(size: 15, weight: .light)) }
-                        .help("新建分类板 · ⇧⌘N")
+                        .help(L("新建分类板 · ⇧⌘N"))
                 }
             }
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.22), value: searching)
@@ -118,8 +119,8 @@ struct ClipboardPanelView: View {
             HStack {
                 if !compact {
                     if state.isSearching { ProgressView().controlSize(.mini) }
-                    if state.unseenCount > 0 { Button("\(state.unseenCount) 条新记录") { state.beginBrowsing() } }
-                    if state.isPaused { Label("已暂停", systemImage: "pause.circle").foregroundStyle(.secondary) }
+                    if state.unseenCount > 0 { Button(L10n.count(state.unseenCount, .newItems)) { state.beginBrowsing() } }
+                    if state.isPaused { Label(L("已暂停"), systemImage: "pause.circle").foregroundStyle(.secondary) }
                 }
                 Spacer()
                 PanelActionsMenu(state: state, openSettings: openSettings, close: close)
@@ -129,39 +130,39 @@ struct ClipboardPanelView: View {
     }
     private var filterMenu: some View {
         Menu {
-            Section("类型") { ForEach(["全部", "文本", "链接", "图片", "文件"], id: \.self) { filter in
+            Section(L("类型")) { ForEach(["all", "text", "link", "image", "files"], id: \.self) { filter in
                 Button { state.contentFilter = filter } label: {
-                    if state.contentFilter == filter { Label(filter, systemImage: "checkmark") } else { Text(filter) }
+                    if state.contentFilter == filter { Label(L10n.string(filter), systemImage: "checkmark") } else { Text(L10n.string(filter)) }
                 }
             } }
-            Section("来源应用") {
-                Button("全部应用") { state.sourceFilter = nil }
+            Section(L("来源应用")) {
+                Button(L("全部应用")) { state.sourceFilter = nil }
                 ForEach(sources, id: \.0) { key, name in
                     Button { state.sourceFilter = key } label: {
                         if state.sourceFilter == key { Label(name, systemImage: "checkmark") } else { Text(name) }
                     }
                 }
             }
-            Section("日期") {
-                ForEach(["全部时间", "今天", "昨天", "本周"], id: \.self) { date in
+            Section(L("日期")) {
+                ForEach(["anyTime", "today", "yesterday", "thisWeek"], id: \.self) { date in
                     Button { state.dateFilter = date } label: {
-                        if state.dateFilter == date { Label(date, systemImage: "checkmark") } else { Text(date) }
+                        if state.dateFilter == date { Label(L10n.string(date), systemImage: "checkmark") } else { Text(L10n.string(date)) }
                     }
                 }
             }
             Divider()
-            Toggle("只看收藏", isOn: $state.favoritesOnly)
-            Button("重置筛选") { state.contentFilter = "全部"; state.sourceFilter = nil; state.dateFilter = "全部时间"; state.favoritesOnly = false }
+            Toggle(L("只看收藏"), isOn: $state.favoritesOnly)
+            Button(L("重置筛选")) { state.contentFilter = "all"; state.sourceFilter = nil; state.dateFilter = "anyTime"; state.favoritesOnly = false }
         } label: { Image(systemName: "line.3.horizontal.decrease").foregroundStyle(hasFilters ? Color.accentColor : .secondary) }
-            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().help("筛选").accessibilityLabel("内容类型：\(state.contentFilter)")
+            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().help(L("筛选")).accessibilityLabel(L("内容类型：\(L10n.string(state.contentFilter))"))
     }
     private var searching: Bool { state.searchExpanded || !state.query.isEmpty }
     private var boardStripWidth: CGFloat {
         if searching { return min(170, CGFloat(30 + state.pinboards.count * 24 + (state.favoritesOnly ? 24 : 0))) }
-        let names = state.pinboards.reduce(0) { total, board in total + min(160, board.name.count * 12 + 26) }
-        return min(440, CGFloat(90 + names + (state.favoritesOnly ? 66 : 0)))
+        let names = state.pinboards.reduce(0) { total, board in total + min(180, board.name.widthForPanel + 26) }
+        return min(440, CGFloat(L("剪贴板").widthForPanel + 40 + names + (state.favoritesOnly ? L("收藏").widthForPanel + 30 : 0)))
     }
-    private var hasFilters: Bool { state.contentFilter != "全部" || state.sourceFilter != nil || state.dateFilter != "全部时间" }
+    private var hasFilters: Bool { state.contentFilter != "all" || state.sourceFilter != nil || state.dateFilter != "anyTime" }
     private var sources: [(String, String)] {
         Dictionary(state.entries.map { ($0.source.bundleID ?? $0.source.name, $0.source.name) }, uniquingKeysWith: { a, _ in a }).sorted { $0.value < $1.value }.map { ($0.key, $0.value) }
     }
@@ -169,7 +170,7 @@ struct ClipboardPanelView: View {
         HStack(spacing: 5) {
             Circle().fill(boardColor(board.color)).frame(width: 11, height: 11)
             InlineBoardNameField(state: state, boardID: board.id)
-                .frame(width: min(160, max(48, CGFloat(board.name.count * 13))), height: 22)
+                .frame(width: min(200, max(48, board.name.widthForPanel + 8)), height: 22)
         }.padding(.horizontal, 8).padding(.vertical, 3)
             .background(Color.primary.opacity(0.08), in: Capsule())
             .overlay(Capsule().strokeBorder(Color.accentColor.opacity(0.65), lineWidth: 2))
@@ -185,18 +186,18 @@ struct ClipboardPanelView: View {
         }.buttonStyle(.plain)
             .onDrop(of: [.text], isTargeted: nil) { state.acceptCardDrop($0, to: board) }
             .contextMenu {
-                Button("重命名") { state.searchExpanded = false; state.query = ""; state.boardEditor = board }
-                Menu("颜色") {
+                Button(L("重命名")) { state.searchExpanded = false; state.query = ""; state.boardEditor = board }
+                Menu(L("颜色")) {
                     ForEach(Pinboard.colors, id: \.self) { color in
                         Button { var changed = board; changed.color = color; state.savePinboard(changed) } label: {
-                            Label(["blue": "蓝色", "red": "红色", "orange": "橙色", "green": "绿色", "purple": "紫色", "pink": "粉色"][color] ?? color, systemImage: board.color == color ? "checkmark.circle.fill" : "circle.fill")
+                            Label(["blue": L("蓝色"), "red": L("红色"), "orange": L("橙色"), "green": L("绿色"), "purple": L("紫色"), "pink": L("粉色")][color] ?? color, systemImage: board.color == color ? "checkmark.circle.fill" : "circle.fill")
                         }
                     }
                 }
-                Button("向左移动") { state.movePinboard(board, by: -1) }
-                Button("向右移动") { state.movePinboard(board, by: 1) }
+                Button(L("向左移动")) { state.movePinboard(board, by: L10n.selectionOffset(forPhysicalOffset: -1)) }
+                Button(L("向右移动")) { state.movePinboard(board, by: L10n.selectionOffset(forPhysicalOffset: 1)) }
                 Divider()
-                Button("删除分类板…", role: .destructive) { state.boardRemoval = board }
+                Button(L("删除分类板…"), role: .destructive) { state.boardRemoval = board }
             }
     }
     private func scopeButton(_ title: String, symbol: String, favorite: Bool) -> some View {
@@ -211,16 +212,16 @@ struct ClipboardPanelView: View {
             Text(emptyTitle).font(.system(size: 15)).foregroundStyle(.secondary)
             if !state.isReady, let message = state.message { Text(message).font(.footnote).foregroundStyle(.secondary) }
             if !state.query.isEmpty || hasFilters {
-                Button("重置筛选") { state.query = ""; state.contentFilter = "全部"; state.sourceFilter = nil; state.dateFilter = "全部时间" }.buttonStyle(.borderless)
-            } else if state.isPaused { Button("恢复记录") { state.isPaused = false }.buttonStyle(.borderless) }
+                Button(L("重置筛选")) { state.query = ""; state.contentFilter = "all"; state.sourceFilter = nil; state.dateFilter = "anyTime" }.buttonStyle(.borderless)
+            } else if state.isPaused { Button(L("恢复记录")) { state.isPaused = false }.buttonStyle(.borderless) }
         }.padding(.bottom, 34).accessibilityElement(children: .contain)
     }
     private var emptyTitle: String {
-        if !state.isReady { return state.message == nil ? "正在读取历史" : "暂时无法读取历史" }
-        if !state.query.isEmpty || hasFilters { return "没有找到相关内容" }
-        if state.isPaused { return "记录已暂停" }
-        if state.selectedPinboardID != nil { return "分类板为空" }
-        return state.favoritesOnly ? "收藏为空" : "历史记录为空"
+        if !state.isReady { return state.message == nil ? L("正在读取历史") : L("暂时无法读取历史") }
+        if !state.query.isEmpty || hasFilters { return L("没有找到相关内容") }
+        if state.isPaused { return L("记录已暂停") }
+        if state.selectedPinboardID != nil { return L("分类板为空") }
+        return state.favoritesOnly ? L("收藏为空") : L("历史记录为空")
     }
 
 }
@@ -243,18 +244,18 @@ private struct PanelActionsMenu: NSViewRepresentable {
             cell.usesItemFromMenu = false
             cell.arrowPosition = .noArrow
             let display = NSMenuItem(title: "", action: nil, keyEquivalent: "")
-            display.image = NSImage(systemSymbolName: "ellipsis", accessibilityDescription: "更多操作")?
+            display.image = NSImage(systemSymbolName: "ellipsis", accessibilityDescription: L("更多操作"))?
                 .withSymbolConfiguration(.init(pointSize: 15, weight: .semibold))
             cell.menuItem = display
         }
         button.imagePosition = .imageOnly
-        button.toolTip = "更多操作"
-        button.setAccessibilityLabel("更多操作")
+        button.toolTip = L("更多操作")
+        button.setAccessibilityLabel(L("更多操作"))
         return button
     }
     func updateNSView(_ button: NSPopUpButton, context: Context) {
         context.coordinator.parent = self
-        context.coordinator.pauseItem?.title = state.isPaused ? "恢复记录" : "暂停"
+        context.coordinator.pauseItem?.title = state.isPaused ? L("恢复记录") : L("暂停")
     }
 
     @MainActor final class Coordinator: NSObject {
@@ -272,29 +273,29 @@ private struct PanelActionsMenu: NSViewRepresentable {
         func makeMenu() -> NSMenu {
             let menu = NSMenu()
             menu.autoenablesItems = false
-            menu.addItem(item("关于 Paste", .about, symbol: "info.circle"))
+            menu.addItem(item(L("关于 Paste"), .about, symbol: "info.circle"))
             menu.addItem(.separator())
-            menu.addItem(item("新文本项", .newText, symbol: "square.and.pencil"))
-            menu.addItem(item("设置…", .settings, symbol: "gearshape"))
+            menu.addItem(item(L("新文本项"), .newText, symbol: "square.and.pencil"))
+            menu.addItem(item(L("设置…"), .settings, symbol: "gearshape"))
             menu.addItem(.separator())
-            let help = item("帮助", nil, symbol: "questionmark.circle")
+            let help = item(L("帮助"), nil, symbol: "questionmark.circle")
             let helpMenu = NSMenu(); helpMenu.autoenablesItems = false
-            helpMenu.addItem(item("入门指南", .guide))
-            helpMenu.addItem(item("键盘快捷键", .shortcuts))
+            helpMenu.addItem(item(L("入门指南"), .guide))
+            helpMenu.addItem(item(L("键盘快捷键"), .shortcuts))
             help.submenu = helpMenu; menu.addItem(help)
             menu.addItem(.separator())
-            let pause = item("暂停 Paste", nil, symbol: "pause.circle")
+            let pause = item(L("暂停 Paste"), nil, symbol: "pause.circle")
             let pauseMenu = NSMenu(); pauseMenu.autoenablesItems = false
-            let toggle = item(parent.state.isPaused ? "恢复记录" : "暂停", .pause)
+            let toggle = item(parent.state.isPaused ? L("恢复记录") : L("暂停"), .pause)
             pauseItem = toggle; pauseMenu.addItem(toggle)
             for minutes in [15, 30, 60, 180, 480] {
-                let title = minutes < 60 ? "暂停 \(minutes) 分钟" : "暂停 \(minutes / 60) 小时"
+                let title = minutes < 60 ? L("暂停 \(L10n.count(minutes, .minutes))") : L("暂停 \(L10n.count(minutes / 60, .hours))")
                 let timed = NSMenuItem(title: title, action: #selector(pauseTemporarily(_:)), keyEquivalent: "")
                 timed.tag = minutes; timed.target = self; pauseMenu.addItem(timed)
             }
             pause.submenu = pauseMenu; menu.addItem(pause)
-            menu.addItem(item("隐藏面板", .hide))
-            menu.addItem(item("退出 Paste", .quit, symbol: "xmark.square"))
+            menu.addItem(item(L("隐藏面板"), .hide))
+            menu.addItem(item(L("退出 Paste"), .quit, symbol: "xmark.square"))
             return menu
         }
         @objc private func invoke(_ sender: NSMenuItem) {
@@ -304,7 +305,7 @@ private struct PanelActionsMenu: NSViewRepresentable {
             case .newText: parent.state.textEditor = TextEditRequest()
             case .settings: parent.openSettings()
             case .guide: parent.state.onShowGuide?()
-            case .shortcuts: parent.state.settingsSection = "键盘快捷键"; parent.openSettings()
+            case .shortcuts: parent.state.settingsSection = "shortcuts"; parent.openSettings()
             case .pause: parent.state.isPaused.toggle()
             case .hide: parent.close()
             case .quit: NSApp.terminate(nil)
@@ -375,13 +376,15 @@ private struct InlineBoardNameField: NSViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator(state: state, boardID: boardID) }
     func makeNSView(context: Context) -> TitleField {
         let field = TitleField()
-        field.stringValue = state.boardEditor?.name ?? "未命名"
-        field.placeholderString = "未命名"
+        field.stringValue = state.boardEditor?.name ?? L("未命名")
+        field.placeholderString = L("未命名")
         field.isBordered = false; field.isBezeled = false; field.drawsBackground = false
         field.focusRingType = .none
+        field.alignment = .natural
+        field.userInterfaceLayoutDirection = L10n.isRTL ? .rightToLeft : .leftToRight
         field.font = .systemFont(ofSize: 12, weight: .medium)
         field.delegate = context.coordinator
-        field.setAccessibilityLabel("分类板名称")
+        field.setAccessibilityLabel(L("分类板名称"))
         return field
     }
     func updateNSView(_ field: TitleField, context: Context) {
@@ -438,15 +441,15 @@ private struct TextItemEditor: View {
     init(state: AppState, request: TextEditRequest) { self.state = state; self.request = request; _text = State(initialValue: request.text) }
     var body: some View {
         VStack(spacing: 16) {
-            HStack { Text(request.entryID == nil ? "新文本" : "编辑文本").font(.system(size: 15, weight: .semibold)); Spacer() }
+            HStack { Text(request.entryID == nil ? L("新文本") : L("编辑文本")).font(.system(size: 15, weight: .semibold)); Spacer() }
             TextEditor(text: $text).font(.body).frame(minHeight: 240).padding(8)
                 .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 10))
             if let message = state.message { Text(message).font(.footnote).foregroundStyle(.orange) }
             HStack {
-                Text("\(text.count) 个字符").font(.footnote).foregroundStyle(.secondary)
+                Text(L10n.count(text.count, .characters)).font(.footnote).foregroundStyle(.secondary)
                 Spacer()
-                Button("取消") { state.textEditor = nil }.keyboardShortcut(.cancelAction)
-                Button("保存") { state.saveText(request, text: text) }.keyboardShortcut("s", modifiers: .command)
+                Button(L("取消")) { state.textEditor = nil }.keyboardShortcut(.cancelAction)
+                Button(L("保存")) { state.saveText(request, text: text) }.keyboardShortcut("s", modifiers: .command)
                     .disabled(text.isEmpty || text.utf8.count > 1_048_576)
             }
         }.padding(20).frame(width: 520, height: 360).onAppear { state.message = nil }
@@ -460,12 +463,12 @@ private struct ItemNameEditor: View {
     init(state: AppState, entry: ClipboardEntry) { self.state = state; self.entry = entry; _name = State(initialValue: entry.customTitle ?? "") }
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("重命名").font(.system(size: 15, weight: .semibold))
-            TextField("显示名称（留空恢复默认）", text: $name).textFieldStyle(.roundedBorder)
-            Text("只更改卡片名称，复制内容保持原样。").font(.footnote).foregroundStyle(.secondary)
+            Text(L("重命名")).font(.system(size: 15, weight: .semibold))
+            TextField(L("显示名称（留空恢复默认）"), text: $name).textFieldStyle(.roundedBorder)
+            Text(L("只更改卡片名称，复制内容保持原样。")).font(.footnote).foregroundStyle(.secondary)
             if let message = state.message { Text(message).font(.footnote).foregroundStyle(.orange) }
-            HStack { Button("取消") { state.renameEntry = nil }.keyboardShortcut(.cancelAction); Spacer()
-                Button("保存") { state.rename(entry, title: name) }.keyboardShortcut(.defaultAction)
+            HStack { Button(L("取消")) { state.renameEntry = nil }.keyboardShortcut(.cancelAction); Spacer()
+                Button(L("保存")) { state.rename(entry, title: name) }.keyboardShortcut(.defaultAction)
             }
         }.padding(20).frame(width: 340).onAppear { state.message = nil }
     }

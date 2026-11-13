@@ -44,8 +44,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let isTesting = CommandLine.arguments.contains(where: { ["--smoke-test", "--pipeline-smoke-test", "--ui-smoke-test", "--performance-test"].contains($0) })
         if !isTesting { state.installGlobalShortcut { [weak self] in self?.panelController.toggle() } }
         state.$isPaused.sink { [weak self] paused in
-            self?.pauseMenuItem?.title = paused ? "恢复记录" : "暂停记录"
-            self?.statusItem?.button?.toolTip = paused ? "Paste · 已暂停" : "Paste"
+            self?.pauseMenuItem?.title = paused ? L("恢复记录") : L("暂停记录")
+            self?.statusItem?.button?.toolTip = paused ? L("Paste · 已暂停") : "Paste"
         }.store(in: &subscriptions)
         if !isTesting {
             if CommandLine.arguments.contains("--show-onboarding") { showOnboarding() }
@@ -70,8 +70,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             Task { @MainActor [self] in
                 await state.waitForPendingOperations()
                 guard state.isReady else { print("pipeline load failed"); exit(1) }
-                let source = CaptureSource(name: "自动化测试", bundleID: "test.paste")
-                for text in ["退出时保存", "https://example.com", "第三条待保存内容"] {
+                let source = CaptureSource(name: L("自动化测试"), bundleID: "test.paste")
+                for text in [L("退出时保存"), "https://example.com", L("第三条待保存内容")] {
                     state.receive(ClipboardCapture(content: .text(text), source: source))
                 }
                 state.applyPolicy(HistoryPolicy(retentionDays: 7, maximumItems: 5))
@@ -100,7 +100,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let flow = OnboardingFlow(state: state, finish: { [weak self] in self?.completeOnboarding() })
             let window = utilityWindow(contentRect: NSRect(origin: .zero, size: OnboardingView.size),
                                   styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
-            window.title = "欢迎使用 Paste"
+            window.title = L("欢迎使用 Paste")
             window.titleVisibility = .hidden
             window.titlebarAppearsTransparent = true
             window.isReleasedWhenClosed = false
@@ -133,21 +133,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let menu = NSMenu()
         let applicationItem = NSMenuItem()
         let applicationMenu = NSMenu()
-        applicationMenu.addItem(withTitle: "关于 Paste", action: #selector(showAbout), keyEquivalent: "").target = self
+        applicationMenu.addItem(withTitle: L("关于 Paste"), action: #selector(showAbout), keyEquivalent: "").target = self
         applicationMenu.addItem(.separator())
-        let newText = applicationMenu.addItem(withTitle: "新文本项", action: #selector(newTextItem), keyEquivalent: "n")
+        let newText = applicationMenu.addItem(withTitle: L("新文本项"), action: #selector(newTextItem), keyEquivalent: "n")
         newText.target = self
-        let settingsItem = applicationMenu.addItem(withTitle: "设置…", action: #selector(showSettings), keyEquivalent: ",")
+        let settingsItem = applicationMenu.addItem(withTitle: L("设置…"), action: #selector(showSettings), keyEquivalent: ",")
         settingsItem.target = self
-        let guide = applicationMenu.addItem(withTitle: "使用指南…", action: #selector(showOnboarding), keyEquivalent: "")
+        let guide = applicationMenu.addItem(withTitle: L("使用指南…"), action: #selector(showOnboarding), keyEquivalent: "")
         guide.target = self
         applicationMenu.addItem(.separator())
-        applicationMenu.addItem(withTitle: "退出 Paste", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        applicationMenu.addItem(withTitle: L("退出 Paste"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         applicationItem.submenu = applicationMenu
         menu.addItem(applicationItem)
-        let editItem = NSMenuItem(title: "编辑", action: nil, keyEquivalent: "")
-        let editMenu = NSMenu(title: "编辑")
-        for (title, selector, key) in [("剪切", "cut:", "x"), ("复制", "copy:", "c"), ("粘贴", "paste:", "v"), ("全选", "selectAll:", "a")] {
+        let editItem = NSMenuItem(title: L("编辑"), action: nil, keyEquivalent: "")
+        let editMenu = NSMenu(title: L("编辑"))
+        for (title, selector, key) in [(L("剪切"), "cut:", "x"), (L("复制"), "copy:", "c"), (L("粘贴"), "paste:", "v"), (L("全选"), "selectAll:", "a")] {
             editMenu.addItem(withTitle: title, action: Selector(selector), keyEquivalent: key)
         }
         editItem.submenu = editMenu
@@ -157,35 +157,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func installStatusItem() {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        let image = NSImage(systemSymbolName: "square.on.square", accessibilityDescription: "Paste 剪贴板")
+        let image = NSImage(systemSymbolName: "square.on.square", accessibilityDescription: L("Paste 剪贴板"))
         image?.isTemplate = true
         item.button?.image = image
         item.button?.toolTip = "Paste"
         let menu = NSMenu()
-        menu.addItem(withTitle: "关于 Paste", action: #selector(showAbout), keyEquivalent: "").target = self
+        menu.addItem(withTitle: L("关于 Paste"), action: #selector(showAbout), keyEquivalent: "").target = self
         menu.addItem(.separator())
-        let newText = menu.addItem(withTitle: "新文本项", action: #selector(newTextItem), keyEquivalent: "n")
+        let newText = menu.addItem(withTitle: L("新文本项"), action: #selector(newTextItem), keyEquivalent: "n")
         newText.target = self
-        let open = menu.addItem(withTitle: "打开剪贴板", action: #selector(openPanel), keyEquivalent: "")
+        let open = menu.addItem(withTitle: L("打开剪贴板"), action: #selector(openPanel), keyEquivalent: "")
         open.target = self
         menu.addItem(.separator())
-        let pauseRoot = menu.addItem(withTitle: "暂停 Paste", action: nil, keyEquivalent: "")
+        let pauseRoot = menu.addItem(withTitle: L("暂停 Paste"), action: nil, keyEquivalent: "")
         let pauseMenu = NSMenu()
-        let pause = pauseMenu.addItem(withTitle: state.isPaused ? "恢复记录" : "暂停", action: #selector(togglePause), keyEquivalent: "")
+        let pause = pauseMenu.addItem(withTitle: state.isPaused ? L("恢复记录") : L("暂停"), action: #selector(togglePause), keyEquivalent: "")
         pause.target = self; pauseMenuItem = pause
         for minutes in [15, 30, 60, 180, 480] {
-            let label = minutes < 60 ? "暂停 \(minutes) 分钟" : "暂停 \(minutes / 60) 小时"
+            let label = minutes < 60 ? L("暂停 \(L10n.count(minutes, .minutes))") : L("暂停 \(L10n.count(minutes / 60, .hours))")
             let timed = pauseMenu.addItem(withTitle: label, action: #selector(pauseTemporarily(_:)), keyEquivalent: "")
             timed.target = self; timed.tag = minutes
         }
         pauseRoot.submenu = pauseMenu
-        let settings = menu.addItem(withTitle: "设置…", action: #selector(showSettings), keyEquivalent: ",")
+        let settings = menu.addItem(withTitle: L("设置…"), action: #selector(showSettings), keyEquivalent: ",")
         settings.target = self
-        let guide = menu.addItem(withTitle: "使用指南…", action: #selector(showOnboarding), keyEquivalent: "")
+        let guide = menu.addItem(withTitle: L("使用指南…"), action: #selector(showOnboarding), keyEquivalent: "")
         guide.target = self
         menu.addItem(.separator())
-        menu.addItem(withTitle: "退出 Paste", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
-        for (title, symbol) in [("关于 Paste", "info.circle"), ("新文本项", "square.and.pencil"), ("打开剪贴板", "clipboard"), ("暂停 Paste", "pause.circle"), ("设置…", "gearshape"), ("使用指南…", "questionmark.circle"), ("退出 Paste", "xmark.square")] {
+        menu.addItem(withTitle: L("退出 Paste"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        for (title, symbol) in [(L("关于 Paste"), "info.circle"), (L("新文本项"), "square.and.pencil"), (L("打开剪贴板"), "clipboard"), (L("暂停 Paste"), "pause.circle"), (L("设置…"), "gearshape"), (L("使用指南…"), "questionmark.circle"), (L("退出 Paste"), "xmark.square")] {
             menu.item(withTitle: title)?.image = NSImage(systemSymbolName: symbol, accessibilityDescription: title)
         }
         statusMenu = menu
@@ -213,11 +213,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc private func showAbout() {
-        let commit = Bundle.main.object(forInfoDictionaryKey: "PasteBuildCommit") as? String ?? "开发构建"
+        let commit = Bundle.main.object(forInfoDictionaryKey: "PasteBuildCommit") as? String ?? L("开发构建")
         let date = Bundle.main.object(forInfoDictionaryKey: "PasteBuildDate") as? String ?? ""
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
         NSApp.orderFrontStandardAboutPanel(options: [.applicationVersion: version, .version: commit,
-            .credits: NSAttributedString(string: "本地版 · \(date)\n\(Bundle.main.bundleURL.path)", attributes: [.font: NSFont.systemFont(ofSize: 11)])])
+            .credits: NSAttributedString(string: L("本地版 · \(date)\n\(Bundle.main.bundleURL.path)"), attributes: [.font: NSFont.systemFont(ofSize: 11)])])
     }
     @objc private func newTextItem() { panelController.show(); state.textEditor = TextEditRequest() }
     @objc private func pauseTemporarily(_ sender: NSMenuItem) { state.pause(for: TimeInterval(sender.tag * 60)) }
@@ -229,7 +229,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if settingsWindow == nil {
             let window = utilityWindow(contentRect: NSRect(origin: .zero, size: SettingsView.size),
                                   styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView], backing: .buffered, defer: false)
-            window.title = "Paste 设置"
+            window.title = L("Paste 设置")
             window.titleVisibility = .hidden
             window.titlebarAppearsTransparent = true
             window.isReleasedWhenClosed = false
@@ -286,7 +286,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         panelController.hide(animated: false)
         if panel.isVisible { failures.append("panel did not close") }
         togglePause()
-        if !state.isPaused || pauseMenuItem?.title != "恢复记录" { failures.append("pause menu did not update") }
+        if !state.isPaused || pauseMenuItem?.title != L("恢复记录") { failures.append("pause menu did not update") }
         togglePause()
         showSettings()
         let originalWindow = settingsWindow
@@ -304,7 +304,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if !panel.isVisible || NSApp.windows.filter({ $0 is ClipboardPanel }).count != 1 {
             failures.append("application reopen did not reuse visible panel")
         }
-        if panel.title != "Paste 剪贴板" { failures.append("panel lacks accessible window title") }
+        if panel.title != L("Paste 剪贴板") { failures.append("panel lacks accessible window title") }
         panelController.hide(animated: false)
         let report: [String: Any] = ["passed": failures.isEmpty, "failures": failures,
                                    "screenCount": NSScreen.screens.count, "checks": 14]
@@ -335,7 +335,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         if state.loginItem.isChanging {
-            state.settingsMessage = "正在更新登录项，请完成后再退出。"
+            state.settingsMessage = L("正在更新登录项，请完成后再退出。")
             return .terminateCancel
         }
         state.stopCapture()
@@ -354,7 +354,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 MainActor.assumeIsolated {
                     if let errorMessage {
                         self?.state.didCancelTermination()
-                        self?.state.message = "保存失败，已取消退出并暂停记录：\(errorMessage)"
+                        self?.state.message = L("保存失败，已取消退出并暂停记录：\(errorMessage)")
                         self?.panelController.show()
                         sender.reply(toApplicationShouldTerminate: false)
                     } else { sender.reply(toApplicationShouldTerminate: true) }

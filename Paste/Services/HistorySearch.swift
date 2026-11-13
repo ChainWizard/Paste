@@ -35,7 +35,7 @@ enum HistorySearch {
                        favoritesOnly: Bool, kind: String) -> [ClipboardEntry] {
         let tokens = query.split(whereSeparator: \.isWhitespace).map { SearchDocument.normalized(String($0)) }
         return ordered(entries, order: order).filter {
-            (!favoritesOnly || $0.isFavorite) && (kind == "全部" || kind == $0.kind.title) &&
+            (!favoritesOnly || $0.isFavorite) && (ContentKind.matchesFilter(kind, entryKind: $0.kind)) &&
             (tokens.isEmpty || SearchDocument(SearchFields($0)).matches(tokens))
         }
     }
@@ -67,7 +67,7 @@ actor HistorySearchIndex {
         documents = documents.filter { retained.contains($0.key) }
         for entry in HistorySearch.ordered(entries, order: order) {
             try Task.checkCancellation()
-            guard (!favoritesOnly || entry.isFavorite), kind == "全部" || kind == entry.kind.title else { continue }
+            guard (!favoritesOnly || entry.isFavorite), ContentKind.matchesFilter(kind, entryKind: entry.kind) else { continue }
             if tokens.isEmpty || document(for: entry).matches(tokens) { result.append(entry) }
         }
         return result

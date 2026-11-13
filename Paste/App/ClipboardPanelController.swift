@@ -125,7 +125,7 @@ final class ClipboardPanelController: NSObject, NSWindowDelegate {
         self.state = state
         panel = ClipboardPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         super.init()
-        panel.title = "Paste 剪贴板"
+        panel.title = L("Paste 剪贴板")
         panel.delegate = self
         panel.isReleasedWhenClosed = false
         panel.backgroundColor = .clear
@@ -425,8 +425,8 @@ final class ClipboardPanelController: NSObject, NSWindowDelegate {
         switch event.keyCode {
         case 53: hide(); return true
         case 125, 126: return !editing
-        case 123 where !editing: state.moveSelection(by: -1); return true
-        case 124 where !editing: state.moveSelection(by: 1); return true
+        case 123 where !editing: state.moveSelection(by: L10n.selectionOffset(forPhysicalOffset: -1)); return true
+        case 124 where !editing: state.moveSelection(by: L10n.selectionOffset(forPhysicalOffset: 1)); return true
         case 49 where !editing: state.previewSelected(); return true
         case 36, 76:
             if !state.isSearching, let entry = state.selectedEntry { state.paste(entry, plainText: plainReturn) }
@@ -463,7 +463,7 @@ final class ClipboardPanelController: NSObject, NSWindowDelegate {
             let window = ClipboardPanel(contentRect: .zero, styleMask: [.titled, .closable, .resizable, .nonactivatingPanel], backing: .buffered, defer: false)
             window.allowsKeyboardFocus = panel.allowsKeyboardFocus
             window.ignoresMouseEvents = panel.ignoresMouseEvents
-            window.title = "内容预览"
+            window.title = L("内容预览")
             window.isReleasedWhenClosed = false
             window.hidesOnDeactivate = false
             window.level = NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue + 1)

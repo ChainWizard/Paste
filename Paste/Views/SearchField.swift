@@ -8,7 +8,9 @@ struct SearchField: NSViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator(self) }
     func makeNSView(context: Context) -> NSSearchField {
         let field = NSSearchField()
-        field.placeholderString = "搜索"
+        field.placeholderString = L("搜索")
+        field.userInterfaceLayoutDirection = L10n.isRTL ? .rightToLeft : .leftToRight
+        field.alignment = .natural
         field.font = .systemFont(ofSize: 12)
         field.focusRingType = .none
         field.isBordered = false
@@ -17,7 +19,7 @@ struct SearchField: NSViewRepresentable {
         (field.cell as? NSSearchFieldCell)?.searchButtonCell = nil
         field.sendsSearchStringImmediately = true
         field.delegate = context.coordinator
-        field.setAccessibilityLabel("搜索复制过的内容")
+        field.setAccessibilityLabel(L("搜索复制过的内容"))
         onReady(field)
         return field
     }
