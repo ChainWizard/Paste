@@ -34,5 +34,7 @@
 		<string>ko</string>
 		<string>ar</string>
 	</array>
+	<key>PasteCloudKitContainerIdentifier</key>
+	<string>$(PASTE_ICLOUD_CONTAINER)</string>
 </dict>
 </plist>

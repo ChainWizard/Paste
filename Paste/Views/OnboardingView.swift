@@ -57,7 +57,7 @@ struct OnboardingView: View {
         case .welcome: L("找回曾经复制过的文字、链接、图片和文件，\n在需要时再次使用。")
         case .setup: L("设置并开始使用 Paste")
         case .permission: L("要直接粘贴到其他应用，请在系统设置中\n允许 Paste 使用这台 Mac 的辅助功能。")
-        case .ready: L("无需账户，内容仅保存在这台 Mac。")
+        case .ready: L("无需额外账户。iCloud 同步可随时在设置中关闭。")
         }
     }
     var body: some View {
@@ -96,6 +96,9 @@ struct OnboardingView: View {
         switch flow.step {
         case .welcome: EmptyView()
         case .setup:
+            ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+            SyncSettingsView(state: state, compact: true)
             PreferenceGroup {
                 VStack(alignment: .leading, spacing: 3) {
                     LoginItemSettingsView(controller: state.loginItem).toggleStyle(.switch)
@@ -125,6 +128,8 @@ struct OnboardingView: View {
             } else if let message = state.settingsMessage {
                 Text(message).font(.footnote).foregroundStyle(.secondary).lineLimit(2)
             }
+            }
+            }.frame(maxHeight: 370)
         case .permission:
             PermissionIllustration(granted: state.accessibilityGranted).padding(.top, 8)
         case .ready:

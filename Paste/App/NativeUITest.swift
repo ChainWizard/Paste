@@ -187,6 +187,8 @@ enum NativeUITest {
             if let window = controller.previewWindow { try render(window, to: output.appendingPathComponent("preview-\(kind.rawValue).png")) }
         }
         state.previewID = nil
+        expect(state.cloudSync.enabled, "iCloud preference defaults on in isolated fixtures")
+        expect(state.cloudSync.status == .problem(.configuration) && !state.cloudSync.canOperate, "unsigned fixture reports configuration required without cloud access")
         for (section, name) in [("general", "settings-general"), ("privacy", "settings-privacy"), ("shortcuts", "settings-keyboard")] {
             let settings = NativeTestWindow(contentRect: NSRect(origin: .zero, size: SettingsView.size), styleMask: [.titled], backing: .buffered, defer: false)
             settings.isReleasedWhenClosed = false
@@ -194,7 +196,7 @@ enum NativeUITest {
             settings.center(); settings.orderFront(nil)
             try await Task.sleep(for: .milliseconds(200))
             try render(settings, to: output.appendingPathComponent("\(name).png"))
-            if section != "general", let scroll = scrollView(in: settings.contentView!) {
+            if let scroll = scrollView(in: settings.contentView!) {
                 let document = scroll.documentView!
                 let destination = document.isFlipped ? max(0, document.bounds.height - scroll.contentView.bounds.height) : 0
                 scroll.contentView.scroll(to: NSPoint(x: 0, y: destination)); scroll.reflectScrolledClipView(scroll.contentView)
@@ -264,7 +266,7 @@ enum NativeUITest {
         controller.hide(animated: false)
         failures += try await NativeSettingsTest.run()
         failures += try await checkPanelInteractions(output: output)
-        let report: [String: Any] = ["passed": failures.isEmpty, "failures": failures, "fixtureOnly": true, "checks": 109, "language": L10n.language, "rightToLeft": L10n.isRTL, "screens": NSScreen.screens.count, "accessibilityGranted": state.accessibilityGranted]
+        let report: [String: Any] = ["passed": failures.isEmpty, "failures": failures, "fixtureOnly": true, "checks": 111, "language": L10n.language, "rightToLeft": L10n.isRTL, "screens": NSScreen.screens.count, "accessibilityGranted": state.accessibilityGranted]
         let data = try JSONSerialization.data(withJSONObject: report, options: [.prettyPrinted, .sortedKeys])
         try data.write(to: output.appendingPathComponent("verification.json"))
         print(String(data: data, encoding: .utf8)!)

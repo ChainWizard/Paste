@@ -42,6 +42,7 @@ struct ClipboardEntry: Identifiable, Codable, Equatable, Sendable {
     var isFavorite = false
     var pinboardIDs: [UUID]?
     var customTitle: String?
+    var originDeviceName: String?
     var richTextData: Data?
     var isProtected: Bool { isFavorite || !(pinboardIDs ?? []).isEmpty }
     var fingerprint: String

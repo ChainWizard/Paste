@@ -32,7 +32,7 @@ struct StorageSettingsView: View {
                 }.disabled(!state.isReady || state.isApplyingPolicy || (try? draft.validated()) == state.policy)
             }
             Divider()
-            Label(L("数据仅保存在这台 Mac"), systemImage: "internaldrive")
+            Label(L("本机存储；iCloud 同步请在通用设置中管理"), systemImage: "internaldrive")
             Text(state.repository.directory.path).environment(\.layoutDirection, .leftToRight).font(.system(size: 11)).foregroundStyle(.secondary).textSelection(.enabled)
             Button(L("在访达中打开数据文件夹")) { state.showDataDirectory() }
             Divider()
@@ -46,12 +46,8 @@ struct StorageSettingsView: View {
         }
         .onAppear { draft = StorageSettingsDraft(policy: state.policy) }
         .onChange(of: state.policy) { _, policy in draft = StorageSettingsDraft(policy: policy) }
-        .alert(L("保存并清理历史？"), isPresented: Binding(get: { state.policyChangeRequest != nil }, set: { if !$0 { state.policyChangeRequest = nil } }), presenting: state.policyChangeRequest) { request in
-            Button(L("取消"), role: .cancel) {}
-            Button(L("保存并清理"), role: .destructive) { state.applyPolicy(request.policy) }
-        } message: { request in
-            Text(L("按新规则预计清理 \(request.removalCount) 条普通记录。收藏、分类板内容和原文件保留，删除不可撤销；之后的新记录也将遵循此规则。"))
-        }
+        // SettingsView owns the shared policy confirmation; presenting it twice can
+        // make AppKit dismiss competing sheets during the same SwiftUI update.
         .alert(clearRequest?.title ?? L("清空历史？"), isPresented: Binding(get: { clearRequest != nil }, set: { if !$0 { clearRequest = nil } }), presenting: clearRequest) { request in
             Button(L("取消"), role: .cancel) {}
             Button(L("清空"), role: .destructive) { state.clear(includeFavorites: request.includeFavorites) }

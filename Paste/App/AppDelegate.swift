@@ -90,7 +90,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func showInitialPanelIfNeeded(force: Bool = false) {
         if force { panelController.show(); return }
-        guard !preferences.bool(forKey: OnboardingFlow.completedKey) else { return }
+        guard !preferences.bool(forKey: OnboardingFlow.completedKey) || !preferences.bool(forKey: "iCloudNoticePresented") else { return }
         showOnboarding()
     }
 
@@ -116,6 +116,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func completeOnboarding() {
         preferences.set(true, forKey: OnboardingFlow.completedKey)
+        preferences.set(true, forKey: "iCloudNoticePresented")
         onboardingWindow?.close()
         onboardingWindow = nil; onboardingFlow = nil
         panelController.show()
@@ -217,7 +218,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let date = Bundle.main.object(forInfoDictionaryKey: "PasteBuildDate") as? String ?? ""
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
         NSApp.orderFrontStandardAboutPanel(options: [.applicationVersion: version, .version: commit,
-            .credits: NSAttributedString(string: L("本地版 · \(date)\n\(Bundle.main.bundleURL.path)"), attributes: [.font: NSFont.systemFont(ofSize: 11)])])
+            .credits: NSAttributedString(string: L("macOS 版 · \(date)\n\(Bundle.main.bundleURL.path)"), attributes: [.font: NSFont.systemFont(ofSize: 11)])])
     }
     @objc private func newTextItem() { panelController.show(); state.textEditor = TextEditRequest() }
     @objc private func pauseTemporarily(_ sender: NSMenuItem) { state.pause(for: TimeInterval(sender.tag * 60)) }

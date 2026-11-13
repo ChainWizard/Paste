@@ -88,6 +88,7 @@ final class AppState: ObservableObject {
             applyAppearance()
         }
     }
+    let cloudSync: SyncCoordinator
     let repository: HistoryRepository
     private var monitor: ClipboardMonitor?
     private var cleanupTimer: Timer?
@@ -138,6 +139,9 @@ final class AppState: ObservableObject {
         appearance = defaults.string(forKey: "appearance") ?? "system"
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         repository = HistoryRepository(directory: directory ?? support.appendingPathComponent("Paste", isDirectory: true))
+        let containerID = allowsSystemChanges ? CloudKitTransport.configuredContainer() : nil
+        cloudSync = SyncCoordinator(repository: repository, defaults: defaults, transport: containerID.map { CloudKitTransport(containerID: $0) })
+        cloudSync.onSnapshot = { [weak self] snapshot in self?.apply(snapshot) }
     }
 
     private static func savedShortcut(_ defaults: UserDefaults, key: String, fallback: KeyboardShortcut) -> KeyboardShortcut {
@@ -255,11 +259,17 @@ final class AppState: ObservableObject {
     func start() {
         restorePauseTimer()
         stopped = false
-        submit({ [repository, policy] in try await repository.load(policy: policy) }, onSuccess: { [self] in
+        let syncEnabled = cloudSync.enabled && cloudSync.isConfigured
+        let deviceName = cloudSync.deviceName
+        submit({ [repository, policy] in
+            _ = try await repository.load(policy: policy)
+            return try await repository.configureSync(enabled: syncEnabled, deviceName: deviceName)
+        }, onSuccess: { [self] in
             if visibleOrder != nil { beginBrowsing() }
             guard !stopped else { return }
             isReady = true
             installMonitoring()
+            cloudSync.start()
         })
     }
 
@@ -285,12 +295,13 @@ final class AppState: ObservableObject {
     func didCancelTermination() {
         stopped = false
         isPaused = true
-        if isReady { installMonitoring() }
+        if isReady { installMonitoring(); cloudSync.start() }
     }
 
     func receive(_ capture: ClipboardCapture) {
         guard !stopped else { return }
-        submit { [repository] in try await repository.insert(capture) }
+        let enroll = cloudSync.enabled && cloudSync.isConfigured
+        submit { [repository] in try await repository.insert(capture, enrollForSync: enroll) }
     }
 
     private func submit(_ action: @escaping @Sendable () async throws -> HistorySnapshot,
@@ -323,6 +334,8 @@ final class AppState: ObservableObject {
         entries = snapshot.entries
         policy = snapshot.policy
         revision = snapshot.revision
+        Task { await cloudSync.refresh() }
+        cloudSync.localChanges()
         if let previewID, !entries.contains(where: { $0.id == previewID }) { self.previewID = nil }
         refreshSearch()
     }
@@ -390,8 +403,9 @@ final class AppState: ObservableObject {
             submit({ [repository] in try await repository.editText(id, text: text) }, onSuccess: { [weak self] in self?.textEditor = nil })
         } else {
             let boardID = selectedPinboardID
+            let enroll = cloudSync.enabled && cloudSync.isConfigured
             submit({ [repository] in
-                var snapshot = try await repository.insert(ClipboardCapture(content: .text(text), source: CaptureSource(name: "Paste", bundleID: Bundle.main.bundleIdentifier)))
+                var snapshot = try await repository.insert(ClipboardCapture(content: .text(text), source: CaptureSource(name: "Paste", bundleID: Bundle.main.bundleIdentifier)), enrollForSync: enroll)
                 if let boardID, let entry = snapshot.entries.first(where: { $0.text == text }) {
                     snapshot = try await repository.pin(entry.id, to: boardID)
                 }
@@ -570,6 +584,7 @@ final class AppState: ObservableObject {
     var pendingTransactions: [Task<HistorySnapshot, Error>] { Array(writes.values) }
 
     func stopCapture() {
+        cloudSync.stop()
         pauseTimer?.invalidate(); pauseTimer = nil
         stopped = true
         searchTask?.cancel(); indexingTask?.cancel()
@@ -601,7 +616,7 @@ struct ClearHistoryRequest: Identifiable {
     var id: Bool { includeFavorites }
     var title: String { includeFavorites ? L("清空全部历史？") : L("清空普通历史？") }
     var explanation: String {
-        includeFavorites ? L("所有历史、收藏和分类板中的记录将被删除。原文件不受影响，此操作无法撤销。") : L("未收藏且未固定的历史记录将被删除。收藏、分类板内容和原文件会保留，此操作无法撤销。")
+        (includeFavorites ? L("所有历史、收藏和分类板中的记录将被删除。原文件不受影响，此操作无法撤销。") : L("未收藏且未固定的历史记录将被删除。收藏、分类板内容和原文件会保留，此操作无法撤销。")) + "\n" + L("已参与同步的记录也会从其他设备删除。")
     }
 }
 

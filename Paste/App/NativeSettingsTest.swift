@@ -23,10 +23,21 @@ enum NativeSettingsTest {
         let policy = HistoryPolicy(retentionDays: 7, maximumItems: 1)
         state.requestPolicyChange(policy)
         try await Task.sleep(for: .milliseconds(200))
-        expect(window.attachedSheet != nil && state.policyChangeRequest?.removalCount == 2 && state.entries.count == 3, "storage change shows confirmation without deleting")
-        state.policyChangeRequest = nil
-        try await Task.sleep(for: .milliseconds(200))
-        expect(state.entries.count == 3 && state.policy == HistoryPolicy(), "cancel storage change preserves policy and history")
+        expect(window.attachedSheet != nil && window.sheets.count == 1 && state.policyChangeRequest?.removalCount == 2 && state.entries.count == 3, "storage change shows confirmation without deleting")
+        // Exercise the user's button path. Clearing the presentation binding externally
+        // dismisses NSAlert inside a SwiftUI layout update on macOS 26.
+        func cancelButton(in view: NSView) -> NSButton? {
+            if let button = view as? NSButton, button.title == L("取消") { return button }
+            return view.subviews.lazy.compactMap { cancelButton(in: $0) }.first
+        }
+        if let content = window.attachedSheet?.contentView, let cancel = cancelButton(in: content) {
+            cancel.performClick(nil)
+        } else { failures.append("storage confirmation cancel button missing") }
+        for _ in 0..<50 {
+            if window.attachedSheet == nil && state.policyChangeRequest == nil { break }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        expect(window.attachedSheet == nil && state.policyChangeRequest == nil && state.entries.count == 3 && state.policy == HistoryPolicy(), "cancel dismisses the single storage confirmation and preserves history")
         state.applyPolicy(policy)
         state.receive(ClipboardCapture(content: .text("新设置之后复制"), source: CaptureSource(name: "测试", bundleID: nil)))
         await state.waitForPendingOperations()

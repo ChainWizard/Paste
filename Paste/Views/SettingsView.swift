@@ -81,6 +81,7 @@ struct SettingsView: View {
                 Divider()
                 PreferenceRow(title: L("音效")) { Toggle(L("音效"), isOn: $state.soundEffects).toggleStyle(.switch).controlSize(.mini) }
             }
+            SettingsGroup { SyncSettingsView(state: state) }
             Text(L("粘贴项目")).font(.system(size: 13, weight: .semibold)).padding(.leading, 10).padding(.top, 8)
             SettingsGroup {
                 HStack(alignment: .top, spacing: 12) {
@@ -227,7 +228,7 @@ struct SettingsView: View {
                     Spacer()
                 }.buttonStyle(.plain).foregroundStyle(.secondary).background(Color.primary.opacity(0.035))
             }.background(Color.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 12)).clipShape(RoundedRectangle(cornerRadius: 12))
-            Text(L("仅保存在这台 Mac。链接预览默认关闭；开启后才访问网址。密码管理器始终排除，机密和瞬时内容按应用提供的标记识别。"))
+            Text(L("排除的内容不会进入历史或同步。链接预览默认关闭，开启后才访问网址；密码管理器始终排除。"))
                 .font(.system(size: 11)).foregroundStyle(.secondary).padding(.horizontal, 10)
         }
     }

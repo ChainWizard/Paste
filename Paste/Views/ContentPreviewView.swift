@@ -17,6 +17,7 @@ struct ContentPreviewView: View {
                     Image(systemName: entry.kind.symbol).foregroundStyle(.secondary)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(entry.title).font(.system(size: 15, weight: .semibold)).lineLimit(1)
+                        if let device = entry.originDeviceName { Text(L("来源设备：\(device)")).font(.caption).foregroundStyle(.secondary) }
                         Text("\(entry.source.name) · \(L10n.date(entry.capturedAt))")
                             .font(.system(size: 11)).foregroundStyle(.secondary)
                     }
