@@ -9,11 +9,24 @@ final class ClipboardPanel: NSPanel {
     override var canBecomeMain: Bool { false }
     var handleKey: ((NSEvent) -> Bool)?
     var onPointerDown: ((NSEvent) -> Void)?
+    private(set) var focusRevision: UInt = 0
+    override func makeFirstResponder(_ responder: NSResponder?) -> Bool {
+        let accepted = super.makeFirstResponder(responder)
+        if accepted { focusRevision &+= 1 }
+        return accepted
+    }
     override func sendEvent(_ event: NSEvent) {
         if event.type == .flagsChanged { onModifiersChanged?(event.modifierFlags) }
         if event.type == .keyDown, handleKey?(event) == true { return }
+        let focusBeforeDispatch = focusRevision
         super.sendEvent(event)
-        if event.type == .leftMouseDown { onPointerDown?(event) }
+        finishPointerEvent(event, focusBeforeDispatch: focusBeforeDispatch)
+    }
+    func finishPointerEvent(_ event: NSEvent, focusBeforeDispatch: UInt) {
+        // A search button may focus an editor while AppKit dispatches the click.
+        // That same click must not immediately dismiss the newly focused input.
+        guard event.type == .leftMouseDown, focusRevision == focusBeforeDispatch else { return }
+        onPointerDown?(event)
     }
     var onModifiersChanged: ((NSEvent.ModifierFlags) -> Void)?
     var onEscape: (() -> Void)?

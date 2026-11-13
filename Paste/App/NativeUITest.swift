@@ -259,7 +259,7 @@ enum NativeUITest {
         controller.hide(animated: false)
         failures += try await NativeSettingsTest.run()
         failures += try await checkPanelInteractions(output: output)
-        let report: [String: Any] = ["passed": failures.isEmpty, "failures": failures, "fixtureOnly": true, "checks": 100, "screens": NSScreen.screens.count, "accessibilityGranted": state.accessibilityGranted]
+        let report: [String: Any] = ["passed": failures.isEmpty, "failures": failures, "fixtureOnly": true, "checks": 102, "screens": NSScreen.screens.count, "accessibilityGranted": state.accessibilityGranted]
         let data = try JSONSerialization.data(withJSONObject: report, options: [.prettyPrinted, .sortedKeys])
         try data.write(to: output.appendingPathComponent("verification.json"))
         print(String(data: data, encoding: .utf8)!)
@@ -415,6 +415,15 @@ enum NativeUITest {
         controller.focusSearch()
         controller.handlePanelClick(clickAt(NSPoint(x: 4, y: 4)))
         expect(!state.searchExpanded && !state.searchFocused, "blank click collapses empty search")
+        let openingClick = clickAt(NSPoint(x: 4, y: 4))
+        let focusBeforeOpening = controller.panel.focusRevision
+        controller.focusSearch() // The toolbar button action during AppKit dispatch.
+        controller.panel.finishPointerEvent(openingClick, focusBeforeDispatch: focusBeforeOpening)
+        try await Task.sleep(for: .milliseconds(300))
+        expect(state.searchExpanded && state.searchFocused && (controller.panel.firstResponder as? NSTextView)?.isFieldEditor == true, "opening click preserves newly focused search through expansion animation")
+        let focusBeforeBlankClick = controller.panel.focusRevision
+        controller.panel.finishPointerEvent(clickAt(NSPoint(x: 4, y: 4)), focusBeforeDispatch: focusBeforeBlankClick)
+        expect(!state.searchExpanded && !state.searchFocused && controller.panel.isVisible, "separate blank click still dismisses search after opening")
         state.query = "测试"
         try await Task.sleep(for: .milliseconds(200))
         let searchOrder = state.filteredEntries.map(\.id)
