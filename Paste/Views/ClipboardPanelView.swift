@@ -122,27 +122,8 @@ struct ClipboardPanelView: View {
                     if state.isPaused { Label("已暂停", systemImage: "pause.circle").foregroundStyle(.secondary) }
                 }
                 Spacer()
-                Menu {
-                    Button { state.onShowAbout?() } label: { Label("关于 Paste", systemImage: "info.circle") }
-                    Divider()
-                    Button { state.textEditor = TextEditRequest() } label: { Label("新文本项", systemImage: "square.and.pencil") }
-                    Button(action: openSettings) { Label("设置…", systemImage: "gearshape") }
-                    Divider()
-                    Menu {
-                        Button("入门指南") { state.onShowGuide?() }
-                        Button("键盘快捷键") { state.settingsSection = "键盘快捷键"; openSettings() }
-                    } label: { Label("帮助", systemImage: "questionmark.circle") }
-                    Divider()
-                    Menu {
-                        Button(state.isPaused ? "恢复记录" : "暂停") { state.isPaused.toggle() }
-                        ForEach([15, 30, 60, 180, 480], id: \.self) { minutes in
-                            Button(minutes < 60 ? "暂停 \(minutes) 分钟" : "暂停 \(minutes / 60) 小时") { state.pause(for: TimeInterval(minutes * 60)) }
-                        }
-                    } label: { Label("暂停 Paste", systemImage: "pause.circle") }
-                    Button("隐藏面板", action: close)
-                    Button { NSApp.terminate(nil) } label: { Label("退出 Paste", systemImage: "xmark.square") }
-                } label: { Image(systemName: "ellipsis").font(.system(size: 15, weight: .semibold)).frame(width: 24, height: 28) }
-                    .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().help("更多操作").accessibilityLabel("更多操作")
+                PanelActionsMenu(state: state, openSettings: openSettings, close: close)
+                    .frame(width: 24, height: 28)
             }.allowsHitTesting(true)
         }.buttonStyle(.borderless).font(.system(size: 12)).padding(.horizontal, 22).frame(height: 60)
     }
@@ -242,6 +223,97 @@ struct ClipboardPanelView: View {
         return state.favoritesOnly ? "收藏为空" : "历史记录为空"
     }
 
+}
+
+/// A pull-down button anchors the first menu row below the toolbar instead of
+/// aligning the selected item above the ellipsis as a pop-up menu does.
+private struct PanelActionsMenu: NSViewRepresentable {
+    @ObservedObject var state: AppState
+    let openSettings: () -> Void
+    let close: () -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+    func makeNSView(context: Context) -> NSPopUpButton {
+        let button = NSPopUpButton(frame: .zero, pullsDown: true)
+        button.isBordered = false
+        button.preferredEdge = .minY
+        button.autoenablesItems = false
+        button.menu = context.coordinator.makeMenu()
+        if let cell = button.cell as? NSPopUpButtonCell {
+            cell.usesItemFromMenu = false
+            cell.arrowPosition = .noArrow
+            let display = NSMenuItem(title: "", action: nil, keyEquivalent: "")
+            display.image = NSImage(systemSymbolName: "ellipsis", accessibilityDescription: "更多操作")?
+                .withSymbolConfiguration(.init(pointSize: 15, weight: .semibold))
+            cell.menuItem = display
+        }
+        button.imagePosition = .imageOnly
+        button.toolTip = "更多操作"
+        button.setAccessibilityLabel("更多操作")
+        return button
+    }
+    func updateNSView(_ button: NSPopUpButton, context: Context) {
+        context.coordinator.parent = self
+        context.coordinator.pauseItem?.title = state.isPaused ? "恢复记录" : "暂停"
+    }
+
+    @MainActor final class Coordinator: NSObject {
+        var parent: PanelActionsMenu
+        var pauseItem: NSMenuItem?
+        init(_ parent: PanelActionsMenu) { self.parent = parent }
+        enum Action: Int { case about, newText, settings, guide, shortcuts, pause, hide, quit }
+        private func item(_ title: String, _ action: Action?, symbol: String? = nil) -> NSMenuItem {
+            let result = NSMenuItem(title: title, action: action == nil ? nil : #selector(invoke(_:)), keyEquivalent: "")
+            result.target = self
+            if let action { result.tag = action.rawValue }
+            if let symbol { result.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil) }
+            return result
+        }
+        func makeMenu() -> NSMenu {
+            let menu = NSMenu()
+            menu.autoenablesItems = false
+            menu.addItem(item("关于 Paste", .about, symbol: "info.circle"))
+            menu.addItem(.separator())
+            menu.addItem(item("新文本项", .newText, symbol: "square.and.pencil"))
+            menu.addItem(item("设置…", .settings, symbol: "gearshape"))
+            menu.addItem(.separator())
+            let help = item("帮助", nil, symbol: "questionmark.circle")
+            let helpMenu = NSMenu(); helpMenu.autoenablesItems = false
+            helpMenu.addItem(item("入门指南", .guide))
+            helpMenu.addItem(item("键盘快捷键", .shortcuts))
+            help.submenu = helpMenu; menu.addItem(help)
+            menu.addItem(.separator())
+            let pause = item("暂停 Paste", nil, symbol: "pause.circle")
+            let pauseMenu = NSMenu(); pauseMenu.autoenablesItems = false
+            let toggle = item(parent.state.isPaused ? "恢复记录" : "暂停", .pause)
+            pauseItem = toggle; pauseMenu.addItem(toggle)
+            for minutes in [15, 30, 60, 180, 480] {
+                let title = minutes < 60 ? "暂停 \(minutes) 分钟" : "暂停 \(minutes / 60) 小时"
+                let timed = NSMenuItem(title: title, action: #selector(pauseTemporarily(_:)), keyEquivalent: "")
+                timed.tag = minutes; timed.target = self; pauseMenu.addItem(timed)
+            }
+            pause.submenu = pauseMenu; menu.addItem(pause)
+            menu.addItem(item("隐藏面板", .hide))
+            menu.addItem(item("退出 Paste", .quit, symbol: "xmark.square"))
+            return menu
+        }
+        @objc private func invoke(_ sender: NSMenuItem) {
+            guard let action = Action(rawValue: sender.tag) else { return }
+            switch action {
+            case .about: parent.state.onShowAbout?()
+            case .newText: parent.state.textEditor = TextEditRequest()
+            case .settings: parent.openSettings()
+            case .guide: parent.state.onShowGuide?()
+            case .shortcuts: parent.state.settingsSection = "键盘快捷键"; parent.openSettings()
+            case .pause: parent.state.isPaused.toggle()
+            case .hide: parent.close()
+            case .quit: NSApp.terminate(nil)
+            }
+        }
+        @objc private func pauseTemporarily(_ sender: NSMenuItem) {
+            parent.state.pause(for: TimeInterval(sender.tag * 60))
+        }
+    }
 }
 
 /// Keep native indicators disabled even when AppKit uses legacy/always-visible scrollers.
