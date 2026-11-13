@@ -8,6 +8,7 @@ struct ClipboardCardView: View {
     @State private var thumbnail: NSImage?
     @State private var textPreview: CardTextSnapshot?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private var analysis: ContentAnalysis { state.analyses[entry.id] ?? ContentAnalysis() }
     private var selected: Bool { state.selectedID == entry.id }
     private var tint: Color { SourceIconCache.shared.tint(for: entry.source) }
 
@@ -15,7 +16,7 @@ struct ClipboardCardView: View {
         VStack(spacing: 0) {
             HStack(spacing: 0) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(entry.customTitle?.isEmpty == false ? entry.title : entry.kind.title)
+                    Text(entry.customTitle?.isEmpty == false ? entry.title : (analysis.title ?? entry.kind.title))
                         .font(.system(size: 13, weight: .semibold)).lineLimit(1)
                     TimelineView(.periodic(from: .now, by: 60)) { context in
                         Text(relativeTime(at: context.date)).font(.system(size: 10)).lineLimit(1).opacity(0.9)
@@ -69,7 +70,7 @@ struct ClipboardCardView: View {
             Divider()
             Menu(L("固定到")) {
                 Button(entry.isFavorite ? L("移出收藏") : L("收藏")) { state.toggleFavorite(entry) }
-                ForEach(state.pinboards) { board in
+                ForEach(state.pinboards.filter { $0.rule == nil }) { board in
                     let pinned = (entry.pinboardIDs ?? []).contains(board.id)
                     Button { state.pin(entry, to: board, remove: pinned) } label: {
                         if pinned { Label(board.name, systemImage: "checkmark") } else { Text(board.name) }
@@ -80,8 +81,8 @@ struct ClipboardCardView: View {
             }
             Button(L("预览")) { state.previewID = entry.id }
         }
-        .task(id: entry.fingerprint) {
-            if entry.kind == .text { textPreview = CardTextSnapshot(entry: entry) }
+        .task(id: entry.fingerprint + (analysis.codeLanguage ?? "")) {
+            if entry.kind == .text { textPreview = CardTextSnapshot(entry: entry, code: analysis.codeLanguage != nil) }
             guard entry.kind == .image else { return }
             let url = state.repository.imageURL(for: entry.id, thumbnail: true)
             let data = await Task.detached(priority: .utility) { try? Data(contentsOf: url) }.value
@@ -116,8 +117,15 @@ struct ClipboardCardView: View {
                 if let thumbnail { Image(nsImage: thumbnail).resizable().scaledToFit() }
                 else { Image(systemName: "photo").font(.largeTitle).foregroundStyle(.tertiary) }
             }
+        case .text where analysis.color != nil:
+            if let color = analysis.color {
+                VStack(spacing: 0) {
+                    ZStack { TransparencyGrid(); color.swatch }.frame(maxHeight: .infinity)
+                    Text(entry.text.trimmingCharacters(in: .whitespacesAndNewlines)).font(.system(size: 12, weight: .medium, design: .monospaced)).lineLimit(1).padding(12)
+                }.padding(.bottom, 24)
+            }
         case .text:
-            CardTextPreview(snapshot: textPreview ?? CardTextSnapshot(entry: entry))
+            CardTextPreview(snapshot: textPreview ?? CardTextSnapshot(entry: entry, code: analysis.codeLanguage != nil))
         case .link:
             if state.canFetchLinkPreviews { LinkPreviewCard(text: entry.text) }
             else {
@@ -126,7 +134,7 @@ struct ClipboardCardView: View {
                         LinearGradient(colors: [tint.opacity(0.22), tint.opacity(0.07)], startPoint: .topLeading, endPoint: .bottomTrailing)
                         Image(systemName: "link").font(.system(size: 38, weight: .light)).foregroundStyle(tint)
                     }.frame(height: 112)
-                    Text(entry.title).font(.system(size: 12, weight: .semibold)).lineLimit(1).padding(.top, 8)
+                    Text(analysis.domain ?? entry.title).font(.system(size: 12, weight: .semibold)).lineLimit(1).padding(.top, 8)
                         .padding(.horizontal, 10)
                     Text(entry.text).environment(\.layoutDirection, .leftToRight).font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1).padding(.horizontal, 10)
                     Spacer(minLength: 24)
@@ -147,7 +155,7 @@ struct ClipboardCardView: View {
     }
     private var detail: String {
         switch entry.kind {
-        case .text: L10n.count(entry.text.count, .characters)
+        case .text: analysis.color != nil ? "" : (analysis.invalidColor ? L("格式无效") : L10n.count(entry.text.count, .characters))
         case .link: ""
         case .image: "\(entry.pixelWidth ?? 0) × \(entry.pixelHeight ?? 0)"
         case .files: L10n.count(entry.filePaths.count, .files)
@@ -160,10 +168,10 @@ struct ClipboardCardView: View {
     let text: NSAttributedString
     let background: NSColor
     let secondaryColor: NSColor
-    init(entry: ClipboardEntry) {
+    init(entry: ClipboardEntry, code: Bool = false) {
         var attributes: NSDictionary?
-        let rich = entry.richTextData.flatMap { try? NSAttributedString(data: $0, options: [.documentType: NSAttributedString.DocumentType.rtf], documentAttributes: &attributes) }
-        let value = rich ?? NSAttributedString(string: entry.text, attributes: [.font: NSFont.systemFont(ofSize: 12), .foregroundColor: NSColor.labelColor])
+        let rich = (code ? nil : entry.richTextData).flatMap { try? NSAttributedString(data: $0, options: [.documentType: NSAttributedString.DocumentType.rtf], documentAttributes: &attributes) }
+        let value = code ? CodeHighlight.attributed(String(entry.text.prefix(800)), size: 12) : (rich ?? NSAttributedString(string: entry.text, attributes: [.font: NSFont.systemFont(ofSize: 12), .foregroundColor: NSColor.labelColor]))
         let preview = NSMutableAttributedString(attributedString: value.attributedSubstring(from: NSRange(location: 0, length: min(800, value.length))))
         preview.enumerateAttribute(.font, in: NSRange(location: 0, length: preview.length)) { font, range, _ in
             if let font = font as? NSFont { preview.addAttribute(.font, value: NSFontManager.shared.convert(font, toSize: 12), range: range) }

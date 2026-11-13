@@ -78,3 +78,8 @@ open build/iCloud/Build/Products/Debug/Paste.app
 8. 五语言、RTL、辅助功能、正常运行期间选择稳定、长历史 / 大附件性能、旧库迁移与升级兼容分别验收。
 
 已完成的隔离自动检查见 [VALIDATION.md](VALIDATION.md)。上述真实服务端与多设备步骤仍待 Apple 开发者配置后执行；iPhone / iPad 联调还需要移动客户端。
+
+
+### 智能分类兼容更新（2026-11-13）
+
+本地格式现为 v4，智能分类板增加可选规则定义。普通操作仍为 schema 1；规则操作使用 schema 2，CloudKit 的字段结构不变。所有设备应升级后再使用规则同步，旧版遇到 schema 2 会提示更新。规则仅同步定义，匹配结果在各端计算，详见 [内容识别说明](CONTENT_RECOGNITION.md)。

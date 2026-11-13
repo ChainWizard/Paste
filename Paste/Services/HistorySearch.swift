@@ -11,7 +11,9 @@ private struct SearchFields: Equatable, Sendable {
 private struct SearchDocument: Sendable {
     let fields: SearchFields
     let bytes: Data
-    init(_ fields: SearchFields) {
+    let analysis: ContentAnalysis
+    init(_ fields: SearchFields, analysis: ContentAnalysis = ContentAnalysis()) {
+        self.analysis = analysis
         self.fields = fields
         bytes = Self.normalized(([fields.text, fields.source, fields.kind] + fields.paths).joined(separator: "\n"))
     }
@@ -55,20 +57,23 @@ actor HistorySearchIndex {
     private func document(for entry: ClipboardEntry) -> SearchDocument {
         let fields = SearchFields(entry)
         if let document = documents[entry.id], document.fields == fields { return document }
-        let document = SearchDocument(fields)
+        let document = SearchDocument(fields, analysis: ContentAnalyzer.analyze(entry))
         documents[entry.id] = document
         return document
     }
+    func analyze(_ entries: [ClipboardEntry]) throws -> [UUID: ContentAnalysis] {
+        try prepare(entries)
+        return Dictionary(uniqueKeysWithValues: entries.map { ($0.id, document(for: $0).analysis) })
+    }
     func filter(_ entries: [ClipboardEntry], order: [UUID]?, query: String,
-                favoritesOnly: Bool, kind: String) throws -> [ClipboardEntry] {
+                favoritesOnly: Bool, kind: String, rule: SmartRule? = nil) throws -> [ClipboardEntry] {
         let tokens = query.split(whereSeparator: \.isWhitespace).map { SearchDocument.normalized(String($0)) }
         var result: [ClipboardEntry] = []
-        let retained = Set(entries.map(\.id))
-        documents = documents.filter { retained.contains($0.key) }
         for entry in HistorySearch.ordered(entries, order: order) {
             try Task.checkCancellation()
-            guard (!favoritesOnly || entry.isFavorite), ContentKind.matchesFilter(kind, entryKind: entry.kind) else { continue }
-            if tokens.isEmpty || document(for: entry).matches(tokens) { result.append(entry) }
+            let document = document(for: entry)
+            guard (!favoritesOnly || entry.isFavorite), document.analysis.matches(kind, entry: entry), rule?.matches(entry, analysis: document.analysis) != false else { continue }
+            if tokens.isEmpty || document.matches(tokens) { result.append(entry) }
         }
         return result
     }

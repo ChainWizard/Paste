@@ -264,13 +264,82 @@ enum NativeUITest {
         try await Task.sleep(for: .milliseconds(100))
         try render(panel, to: output.appendingPathComponent("empty-paused.png"))
         controller.hide(animated: false)
+        failures += try await checkRecognition(output: output)
         failures += try await NativeSettingsTest.run()
         failures += try await checkPanelInteractions(output: output)
-        let report: [String: Any] = ["passed": failures.isEmpty, "failures": failures, "fixtureOnly": true, "checks": 111, "language": L10n.language, "rightToLeft": L10n.isRTL, "screens": NSScreen.screens.count, "accessibilityGranted": state.accessibilityGranted]
+        let report: [String: Any] = ["passed": failures.isEmpty, "failures": failures, "fixtureOnly": true, "checks": 122, "language": L10n.language, "rightToLeft": L10n.isRTL, "screens": NSScreen.screens.count, "accessibilityGranted": state.accessibilityGranted]
         let data = try JSONSerialization.data(withJSONObject: report, options: [.prettyPrinted, .sortedKeys])
         try data.write(to: output.appendingPathComponent("verification.json"))
         print(String(data: data, encoding: .utf8)!)
         if !failures.isEmpty { throw NSError(domain: "NativeUITest", code: 1, userInfo: [NSLocalizedDescriptionKey: failures.joined(separator: ", ")]) }
+    }
+
+    private static func checkRecognition(output: URL) async throws -> [String] {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("PasteRecognition-\(UUID())")
+        let domain = "PasteRecognition.\(UUID())"
+        let defaults = UserDefaults(suiteName: domain)!
+        let clipboard = NSPasteboard(name: .init(domain))
+        defer { defaults.removePersistentDomain(forName: domain); try? FileManager.default.removeItem(at: directory); clipboard.releaseGlobally() }
+        let state = AppState(directory: directory, observesClipboard: false, defaults: defaults, allowsSystemChanges: false, copyPasteboard: clipboard)
+        let controller = ClipboardPanelController(state: state, openSettings: {})
+        controller.panel.allowsKeyboardFocus = false; controller.panel.ignoresMouseEvents = true
+        defer { controller.hide(animated: false) }
+        var failures: [String] = []
+        func expect(_ value: Bool, _ name: String) { if !value { failures.append(name) } }
+        state.start(); await state.waitForPendingOperations()
+        let samples = ["#021322", "#02132", "func greet() {\n    print(\"Hello\")\n}", #"{"id":9007199254740993,"active":true,"items":[1,2]}"#, "https://docs.example.com/path"]
+        for text in samples { state.receive(ClipboardCapture(content: .text(text), source: CaptureSource(name: "Recognition", bundleID: nil))) }
+        await state.waitForPendingOperations()
+        for _ in 0..<100 { if state.analyses.count == samples.count { break }; try await Task.sleep(for: .milliseconds(20)) }
+        expect(state.analyses.values.filter { $0.color != nil }.count == 1, "only valid color is recognized")
+        expect(state.analyses.values.contains { $0.invalidColor }, "invalid color is marked without correction")
+        expect(state.analyses.values.contains { $0.isJSON }, "JSON is recognized asynchronously")
+        expect(state.analyses.values.contains { $0.codeLanguage == "Swift" }, "code language is recognized")
+        controller.show(animated: false)
+        try await Task.sleep(for: .milliseconds(200))
+        try render(controller.panel, to: output.appendingPathComponent("recognition-cards.png"))
+        let gallery = NativeTestWindow(contentRect: NSRect(x: 0, y: 0, width: 780, height: 280), styleMask: [.titled], backing: .buffered, defer: false)
+        gallery.isReleasedWhenClosed = false
+        gallery.contentView = NSHostingView(rootView: HStack(spacing: 20) {
+            ForEach(state.entries.filter { $0.text == samples[0] || $0.text == samples[2] || $0.text == samples[3] }) { ClipboardCardView(entry: $0, state: state) }
+        }.padding(20).background(Color(nsColor: .windowBackgroundColor)).localizedInterface())
+        gallery.center(); gallery.orderFront(nil)
+        try await Task.sleep(for: .milliseconds(200))
+        try render(gallery, to: output.appendingPathComponent("recognition-card-gallery.png")); gallery.close()
+        for (index, name) in [(0,"color"),(2,"code"),(3,"json")] {
+            state.previewID = state.entries.first { $0.text == samples[index] }?.id
+            try await Task.sleep(for: .milliseconds(250))
+            if let window = controller.previewWindow { try render(window, to: output.appendingPathComponent("recognition-\(name).png")) }
+        }
+        state.previewID = nil
+        if let color = state.entries.first(where: { $0.text == samples[0] }), let value = state.analyses[color.id]?.color {
+            state.copyRepresentation(value.rgb, of: color)
+            for _ in 0..<50 { if !state.isCopying { break }; try await Task.sleep(for: .milliseconds(20)) }
+            expect(clipboard.string(forType: .string) == value.rgb && state.entries.contains(color), "converted copy preserves original history")
+            state.copy(color)
+            for _ in 0..<50 { if !state.isCopying { break }; try await Task.sleep(for: .milliseconds(20)) }
+            expect(clipboard.string(forType: .string) == samples[0], "default copy remains original")
+        } else { failures.append("color fixture missing") }
+        let smart = Pinboard(name: "Palette", color: "purple", rule: SmartRule(kind: .color))
+        state.savePinboard(smart); await state.waitForPendingOperations()
+        for _ in 0..<50 { if state.filteredEntries.count == 1 { break }; try await Task.sleep(for: .milliseconds(20)) }
+        expect(state.filteredEntries.map(\.text) == [samples[0]], "smart board filters existing history")
+        expect(state.entries.allSatisfy { !$0.isProtected }, "smart board membership does not pin history")
+        expect(!state.acceptCardDrop([NSItemProvider(object: state.entries[0].id.uuidString as NSString)], to: smart), "smart board rejects manual drops")
+        state.smartBoardEditor = smart
+        let copyKey = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0, windowNumber: controller.panel.windowNumber, context: nil, characters: "c", charactersIgnoringModifiers: "c", isARepeat: false, keyCode: 8)!
+        expect(!controller.handleKey(copyKey), "rule editor keeps its own command shortcuts")
+        controller.handleOutsideClick(at: NSPoint(x: controller.panel.frame.maxX + 20, y: controller.panel.frame.maxY + 20))
+        expect(controller.panel.isVisible, "rule editor prevents outside click dismissal")
+        state.smartBoardEditor = nil; state.message = nil
+        let editor = NativeTestWindow(contentRect: NSRect(x: 0, y: 0, width: 488, height: 450), styleMask: [.titled], backing: .buffered, defer: false)
+        editor.isReleasedWhenClosed = false
+        editor.contentView = NSHostingView(rootView: SmartBoardEditor(state: state, board: Pinboard(name: "Documentation", rule: SmartRule(kind: .domain, domain: "example.com"))))
+        editor.center(); editor.orderFront(nil)
+        try await Task.sleep(for: .milliseconds(250))
+        try render(editor, to: output.appendingPathComponent("recognition-smart-board.png")); editor.close()
+        await state.stopAndFlush()
+        return failures
     }
 
     private static func checkPanelInteractions(output: URL) async throws -> [String] {

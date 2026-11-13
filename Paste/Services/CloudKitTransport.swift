@@ -79,7 +79,7 @@ actor CloudKitTransport: SyncTransport {
                 for outcome in deleted.deleteResults.values { try outcome.get() }
                 continue
             }
-            guard record.recordType == "PasteOperation", record["schema"] as? Int == 1 else { throw SyncFailure.newerVersion }
+            guard record.recordType == "PasteOperation", [1, 2].contains(record["schema"] as? Int ?? 0) else { throw SyncFailure.newerVersion }
             guard let asset = record["payload"] as? CKAsset, let url = asset.fileURL else { throw SyncFailure.invalidData }
             let data = try readAsset(url, maximum: 12 * 1_048_576)
             guard let hash = record["digest"] as? String, Self.digest(data) == hash else { throw SyncFailure.invalidData }
@@ -116,7 +116,7 @@ actor CloudKitTransport: SyncTransport {
             let payload = directory.appendingPathComponent(operation.id.uuidString + ".json")
             try data.write(to: payload, options: .atomic)
             let record = CKRecord(recordType: "PasteOperation", recordID: .init(recordName: generation + "_" + operation.id.uuidString, zoneID: zone(expected)))
-            record["schema"] = 1 as CKRecordValue
+            record["schema"] = operation.schema as CKRecordValue
             record["generation"] = generation as CKRecordValue
             record["payload"] = CKAsset(fileURL: payload)
             let hash = Self.digest(data); record["digest"] = hash as CKRecordValue; digests[record.recordID.recordName] = hash

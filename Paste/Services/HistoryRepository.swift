@@ -3,7 +3,7 @@ import Foundation
 /// The actor serializes all decoding and disk operations. Failed commits leave memory and prior history intact.
 actor HistoryRepository {
     private struct Archive: Codable {
-        var version = 3
+        var version = 4
         var entries: [ClipboardEntry]
         var policy: HistoryPolicy?
         var pinboards: [Pinboard]?
@@ -32,7 +32,7 @@ actor HistoryRepository {
         let archive: Archive
         if fileManager.fileExists(atPath: archiveURL.path) {
             archive = try JSONDecoder().decode(Archive.self, from: Data(contentsOf: archiveURL))
-            guard [1, 2, 3].contains(archive.version) else { throw HistoryFailure.unsupportedVersion }
+            guard [1, 2, 3, 4].contains(archive.version) else { throw HistoryFailure.unsupportedVersion }
             guard Set(archive.entries.map(\.id)).count == archive.entries.count,
                   archive.entries.allSatisfy({ $0.byteCount >= 0 && $0.byteCount <= 100_000_000 }) else {
                 throw HistoryFailure.invalidArchive
@@ -44,8 +44,8 @@ actor HistoryRepository {
         try fileManager.setAttributes([.posixPermissions: 0o700], ofItemAtPath: directory.path)
         try fileManager.setAttributes([.posixPermissions: 0o700], ofItemAtPath: assetsDirectory.path)
         let restoredBoards = archive.pinboards ?? []
-        guard Set(restoredBoards.map(\.id)).count == restoredBoards.count else { throw HistoryFailure.invalidArchive }
-        let boardIDs = Set(restoredBoards.map(\.id))
+        guard Set(restoredBoards.map(\.id)).count == restoredBoards.count && restoredBoards.allSatisfy({ $0.rule?.isValid != false }) else { throw HistoryFailure.invalidArchive }
+        let boardIDs = Set(restoredBoards.filter { $0.rule == nil }.map(\.id))
         guard archive.entries.allSatisfy({ Set($0.pinboardIDs ?? []).isSubset(of: boardIDs) }) else { throw HistoryFailure.invalidArchive }
         guard restoredBoards.allSatisfy({ board in
             let members = Set(archive.entries.filter { ($0.pinboardIDs ?? []).contains(board.id) }.map(\.id))
@@ -60,6 +60,13 @@ actor HistoryRepository {
         }
         if archive.version < 3, fileManager.fileExists(atPath: archiveURL.path) {
             let backup = directory.appendingPathComponent("history-before-icloud.json")
+            if !fileManager.fileExists(atPath: backup.path) {
+                try fileManager.copyItem(at: archiveURL, to: backup)
+                try fileManager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: backup.path)
+            }
+        }
+        if archive.version < 4, fileManager.fileExists(atPath: archiveURL.path) {
+            let backup = directory.appendingPathComponent("history-before-recognition.json")
             if !fileManager.fileExists(atPath: backup.path) {
                 try fileManager.copyItem(at: archiveURL, to: backup)
                 try fileManager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: backup.path)
@@ -171,7 +178,9 @@ actor HistoryRepository {
     func savePinboard(_ board: Pinboard) throws -> HistorySnapshot {
         var value = board
         value.name = String(board.name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(60))
-        guard !value.name.isEmpty, Pinboard.colors.contains(value.color) else { throw HistoryFailure.invalidArchive }
+        guard !value.name.isEmpty, Pinboard.colors.contains(value.color), value.rule?.isValid != false else { throw HistoryFailure.invalidArchive }
+        if let old = pinboards.first(where: { $0.id == value.id }), (old.rule == nil) != (value.rule == nil) { throw HistoryFailure.invalidArchive }
+        if value.rule != nil { value.order = [] }
         var next = pinboards
         if let index = next.firstIndex(where: { $0.id == value.id }) { value.order = next[index].order; next[index] = value }
         else { next.append(value) }
@@ -196,7 +205,7 @@ actor HistoryRepository {
     }
 
     func pin(_ id: UUID, to boardID: UUID, before: UUID? = nil, remove: Bool = false) throws -> HistorySnapshot {
-        guard let boardIndex = pinboards.firstIndex(where: { $0.id == boardID }),
+        guard let boardIndex = pinboards.firstIndex(where: { $0.id == boardID && $0.rule == nil }),
               let entryIndex = entries.firstIndex(where: { $0.id == id }) else { throw HistoryFailure.invalidArchive }
         var next = entries, boards = pinboards
         var ids = next[entryIndex].pinboardIDs ?? []

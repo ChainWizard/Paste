@@ -314,7 +314,7 @@ final class ClipboardPanelController: NSObject, NSWindowDelegate {
 
     func handlePanelClick(_ event: NSEvent) {
         guard event.window === panel, panel.isVisible, !isHiding, panel.attachedSheet == nil,
-              state.textEditor == nil, state.renameEntry == nil,
+              state.textEditor == nil, state.smartBoardEditor == nil, state.renameEntry == nil,
               state.clearRequest == nil, state.boardRemoval == nil,
               let editor = panel.firstResponder as? NSTextView, editor.isFieldEditor,
               let root = panel.contentView else { return }
@@ -341,7 +341,7 @@ final class ClipboardPanelController: NSObject, NSWindowDelegate {
         // before its mouse-up action runs, which would reopen the panel.
         if isStatusItemWindow?(eventWindow) == true { return }
         guard panel.isVisible, !isHiding, trackingMenus == 0,
-              panel.attachedSheet == nil, state.textEditor == nil,
+              panel.attachedSheet == nil, state.textEditor == nil, state.smartBoardEditor == nil,
               state.renameEntry == nil, state.boardRemoval == nil, state.clearRequest == nil else { return }
         if let eventWindow {
             var owner: NSWindow? = eventWindow
@@ -364,7 +364,7 @@ final class ClipboardPanelController: NSObject, NSWindowDelegate {
             }
             return false // Keep editing, navigation and IME input inside the inline title field.
         }
-        guard state.clearRequest == nil, state.boardEditor == nil, state.textEditor == nil, state.renameEntry == nil, state.boardRemoval == nil else { return false }
+        guard state.clearRequest == nil, state.boardEditor == nil, state.textEditor == nil, state.smartBoardEditor == nil, state.renameEntry == nil, state.boardRemoval == nil else { return false }
         let editor = panel.firstResponder as? NSTextView
         if editor?.hasMarkedText() == true { return false }
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)

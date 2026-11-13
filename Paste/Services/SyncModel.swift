@@ -33,7 +33,7 @@ struct SyncOperation: Codable, Equatable, Sendable, Identifiable {
         return a.id.uuidString < b.id.uuidString
     }
     func validate() throws {
-        guard schema == 1 else { throw SyncFailure.newerVersion }
+        guard [1, 2].contains(schema) else { throw SyncFailure.newerVersion }
         guard clock > 0, clock < Int64.max - 1, deviceName.count <= 100,
               fields.count <= 1000, parents.count <= 10000 else { throw SyncFailure.invalidData }
         if let entry {
@@ -44,7 +44,8 @@ struct SyncOperation: Codable, Equatable, Sendable, Identifiable {
         }
         if let board {
             guard board.id == entityID, !board.name.isEmpty, board.name.count <= 60,
-                  Pinboard.colors.contains(board.color), Set(board.order).count == board.order.count else { throw SyncFailure.invalidData }
+                  Pinboard.colors.contains(board.color), board.rule?.isValid != false,
+                  (board.rule == nil || (schema == 2 && board.order.isEmpty)), Set(board.order).count == board.order.count else { throw SyncFailure.invalidData }
         }
     }
 }
@@ -81,7 +82,7 @@ struct SyncLedger: Codable, Sendable {
         let parents = Set(operations.values.filter { $0.entityID == entity && $0.fields.contains("content") }.map(\.id))
         var payload = entry
         if !fields.contains("content") { payload?.text = ""; payload?.richTextData = nil }
-        let op = SyncOperation(entityID: entity, deviceID: deviceID, deviceName: deviceName, clock: clock,
+        let op = SyncOperation(schema: board?.rule != nil || fields.contains("rule") ? 2 : 1, entityID: entity, deviceID: deviceID, deviceName: deviceName, clock: clock,
                                generation: generation, fields: fields, entry: payload, board: board,
                                boardOrder: order, parents: parents, deleted: deleted, boardDeleted: boardDeleted)
         operations[op.id] = op; pending.insert(op.id)
@@ -113,6 +114,7 @@ struct SyncLedger: Codable, Sendable {
             var fields = Set<String>()
             if !known || previous?.name != board.name { fields.insert("name") }
             if !known || previous?.color != board.color { fields.insert("color") }
+            if (!known && board.rule != nil) || previous?.rule != board.rule { fields.insert("rule") }
             if !known || previous?.order != board.order { fields.insert("order") }
             if !fields.isEmpty { append(entity: board.id, fields: fields, board: board) }
         }
@@ -180,6 +182,7 @@ struct SyncLedger: Codable, Sendable {
                 var value = boards[op.entityID] ?? source
                 if op.fields.contains("name") { value.name = source.name }
                 if op.fields.contains("color") { value.color = source.color }
+                if op.fields.contains("rule") { value.rule = source.rule }
                 if op.fields.contains("order") { value.order = source.order }
                 boards[value.id] = value
             }
@@ -187,7 +190,7 @@ struct SyncLedger: Codable, Sendable {
         }
         // A record page can arrive before its board page. The journal keeps the relationship;
         // only the current UI projection filters dangling references.
-        let boardIDs = Set(boards.keys)
+        let boardIDs = Set(boards.values.filter { $0.rule == nil }.map(\.id))
         for id in entries.keys { let pins = entries[id]?.pinboardIDs ?? []; entries[id]?.pinboardIDs = pins.filter { boardIDs.contains($0) } }
         for id in boards.keys {
             let members = Set(entries.values.filter { ($0.pinboardIDs ?? []).contains(id) }.map(\.id))

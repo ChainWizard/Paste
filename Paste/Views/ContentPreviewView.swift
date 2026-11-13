@@ -30,7 +30,7 @@ struct ContentPreviewView: View {
                 Group {
                     switch entry.kind {
                     case .text, .link:
-                        SelectableTextView(text: entry.text, richTextData: entry.richTextData)
+                        RecognizedTextPreview(state: state, entry: entry, analysis: state.analyses[entry.id] ?? ContentAnalysis())
                     case .image:
                         ZStack {
                             TransparencyGrid()
@@ -119,8 +119,9 @@ struct ContentPreviewView: View {
 struct SelectableTextView: NSViewRepresentable {
     let text: String
     var richTextData: Data? = nil
+    var code = false
     func makeCoordinator() -> Coordinator { Coordinator() }
-    final class Coordinator { var text: String?; var richTextData: Data? }
+    final class Coordinator { var text: String?; var richTextData: Data?; var code = false }
     func makeNSView(context: Context) -> NSScrollView {
         let scroll = NSScrollView()
         scroll.hasVerticalScroller = true
@@ -145,10 +146,15 @@ struct SelectableTextView: NSViewRepresentable {
     }
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         guard let view = scroll.documentView as? NSTextView,
-              context.coordinator.text != text || context.coordinator.richTextData != richTextData else { return }
-        context.coordinator.text = text; context.coordinator.richTextData = richTextData
+              context.coordinator.text != text || context.coordinator.richTextData != richTextData || context.coordinator.code != code else { return }
+        context.coordinator.text = text; context.coordinator.richTextData = richTextData; context.coordinator.code = code
+        view.baseWritingDirection = code ? .leftToRight : .natural
+        view.alignment = code ? .left : .natural
         var attributes: NSDictionary?
-        if let data = richTextData, let value = try? NSAttributedString(data: data, options: [.documentType: NSAttributedString.DocumentType.rtf], documentAttributes: &attributes) {
+        if code {
+            view.isRichText = true; view.textStorage?.setAttributedString(CodeHighlight.attributed(text, size: 13))
+            view.backgroundColor = .textBackgroundColor
+        } else if let data = richTextData, let value = try? NSAttributedString(data: data, options: [.documentType: NSAttributedString.DocumentType.rtf], documentAttributes: &attributes) {
             view.isRichText = true
             view.textStorage?.setAttributedString(value)
             view.backgroundColor = attributes?[NSAttributedString.DocumentAttributeKey.backgroundColor] as? NSColor ?? .textBackgroundColor

@@ -395,3 +395,29 @@
 "来源设备：%@" = "Source device: %@";
 "macOS 版 · %@\n%@" = "macOS Edition · %@\n%@";
 "已参与同步的记录也会从其他设备删除。" = "Previously synced records will also be deleted from other devices.";
+
+// Local content recognition and smart pinboards
+"色值" = "Color Value";
+"代码" = "Code";
+"疑似色值" = "Possible Color";
+"网站域名" = "Website Domain";
+"颜色预览" = "Color Preview";
+"复制色值" = "Copy Color As";
+"格式化预览" = "Formatted Preview";
+"复制 JSON" = "Copy JSON";
+"复制格式化 JSON" = "Copy Formatted JSON";
+"复制压缩 JSON" = "Copy Compact JSON";
+"色值格式无效，已保留原文。支持 HEX、RGB 和 HSL。" = "Invalid color format. Original text is preserved. HEX, RGB and HSL are supported.";
+"疑似 JSON，但格式未通过校验。原文保持不变。" = "This looks like JSON, but validation failed. Original text is unchanged.";
+"代码语言为本地推测；默认复制原文，识别和预览不会执行代码。" = "Language is detected locally. Copy uses the original text; detection and preview do not run code.";
+"智能分类板" = "Smart Pinboard";
+"匹配内容" = "Match Content";
+"包含子域名" = "Include Subdomains";
+"请输入完整域名，例如 example.com，不包含路径或端口。" = "Enter a domain such as example.com, without a path or port.";
+"当前匹配：%@ 条记录" = "Currently matching: %@ items";
+"自动汇总符合规则的历史，不创建副本、不自动收藏。历史过期或删除后，匹配结果也会更新。" = "Automatically shows matching history without making copies or pinning items. Results update when history expires or is deleted.";
+"新建智能分类板…" = "New Smart Pinboard…";
+"编辑规则…" = "Edit Rule…";
+"暂无符合规则的记录" = "No Items Match This Rule";
+"格式无效" = "Invalid Format";
+"名称" = "Name";

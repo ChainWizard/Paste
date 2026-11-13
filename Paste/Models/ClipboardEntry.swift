@@ -118,5 +118,6 @@ struct Pinboard: Identifiable, Codable, Equatable, Sendable {
     var name: String
     var color: String = "blue"
     var order: [UUID] = []
+    var rule: SmartRule? = nil
     static let colors = ["blue", "red", "orange", "green", "purple", "pink"]
 }

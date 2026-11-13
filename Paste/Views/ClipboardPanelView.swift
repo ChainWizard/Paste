@@ -42,6 +42,7 @@ struct ClipboardPanelView: View {
             }
         }
         .localizedInterface()
+        .sheet(item: $state.smartBoardEditor) { board in SmartBoardEditor(state: state, board: board) }
         .sheet(item: $state.textEditor) { request in TextItemEditor(state: state, request: request) }
         .sheet(item: $state.renameEntry) { entry in ItemNameEditor(state: state, entry: entry) }
         .alert(deletion?.title ?? L("确认删除？"),
@@ -112,6 +113,7 @@ struct ClipboardPanelView: View {
                 if !searching {
                     Button { state.beginBoardCreation() } label: { Image(systemName: "plus").font(.system(size: 15, weight: .light)) }
                         .help(L("新建分类板 · ⇧⌘N"))
+                        .contextMenu { Button(L("新建智能分类板…")) { state.beginSmartBoardCreation() } }
                 }
             }
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.22), value: searching)
@@ -130,9 +132,11 @@ struct ClipboardPanelView: View {
     }
     private var filterMenu: some View {
         Menu {
-            Section(L("类型")) { ForEach(["all", "text", "link", "image", "files"], id: \.self) { filter in
+            Button(L("新建智能分类板…")) { state.beginSmartBoardCreation() }
+            Divider()
+            Section(L("类型")) { ForEach(["all", "text", "link", "image", "files", "color", "code", "json"], id: \.self) { filter in
                 Button { state.contentFilter = filter } label: {
-                    if state.contentFilter == filter { Label(L10n.string(filter), systemImage: "checkmark") } else { Text(L10n.string(filter)) }
+                    if state.contentFilter == filter { Label((["color": L("色值"), "code": L("代码"), "json": "JSON"][filter] ?? L10n.string(filter)), systemImage: "checkmark") } else { Text((["color": L("色值"), "code": L("代码"), "json": "JSON"][filter] ?? L10n.string(filter))) }
                 }
             } }
             Section(L("来源应用")) {
@@ -179,13 +183,14 @@ struct ClipboardPanelView: View {
     private func boardTab(_ board: Pinboard) -> some View {
         Button { state.selectScope(board.id) } label: {
             HStack(spacing: 5) {
-                Circle().fill(boardColor(board.color)).frame(width: 11, height: 11)
+                Image(systemName: board.rule == nil ? "circle.fill" : "line.3.horizontal.decrease.circle.fill").foregroundStyle(boardColor(board.color)).frame(width: 11, height: 11)
                 if !searching { Text(board.name).lineLimit(1) }
             }.font(.system(size: 12, weight: .medium)).padding(.horizontal, searching ? 4 : 8).padding(.vertical, 5)
                 .background(state.selectedPinboardID == board.id ? Color.primary.opacity(0.08) : .clear, in: Capsule())
         }.buttonStyle(.plain)
             .onDrop(of: [.text], isTargeted: nil) { state.acceptCardDrop($0, to: board) }
             .contextMenu {
+                if board.rule != nil { Button(L("编辑规则…")) { state.message = nil; state.smartBoardEditor = board } }
                 Button(L("重命名")) { state.searchExpanded = false; state.query = ""; state.boardEditor = board }
                 Menu(L("颜色")) {
                     ForEach(Pinboard.colors, id: \.self) { color in
@@ -213,6 +218,8 @@ struct ClipboardPanelView: View {
             if !state.isReady, let message = state.message { Text(message).font(.footnote).foregroundStyle(.secondary) }
             if !state.query.isEmpty || hasFilters {
                 Button(L("重置筛选")) { state.query = ""; state.contentFilter = "all"; state.sourceFilter = nil; state.dateFilter = "anyTime" }.buttonStyle(.borderless)
+            } else if let board = state.pinboards.first(where: { $0.id == state.selectedPinboardID && $0.rule != nil }) {
+                Button(L("编辑规则…")) { state.message = nil; state.smartBoardEditor = board }.buttonStyle(.borderless)
             } else if state.isPaused { Button(L("恢复记录")) { state.isPaused = false }.buttonStyle(.borderless) }
         }.padding(.bottom, 34).accessibilityElement(children: .contain)
     }
@@ -220,6 +227,7 @@ struct ClipboardPanelView: View {
         if !state.isReady { return state.message == nil ? L("正在读取历史") : L("暂时无法读取历史") }
         if !state.query.isEmpty || hasFilters { return L("没有找到相关内容") }
         if state.isPaused { return L("记录已暂停") }
+        if state.pinboards.first(where: { $0.id == state.selectedPinboardID })?.rule != nil { return L("暂无符合规则的记录") }
         if state.selectedPinboardID != nil { return L("分类板为空") }
         return state.favoritesOnly ? L("收藏为空") : L("历史记录为空")
     }

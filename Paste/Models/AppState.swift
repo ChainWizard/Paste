@@ -41,6 +41,8 @@ final class AppState: ObservableObject {
     @Published var selectedPinboardID: UUID? { didSet { refreshSearch() } }
     @Published var sourceFilter: String? { didSet { refreshSearch() } }
     @Published var dateFilter = "anyTime" { didSet { refreshSearch() } }
+    @Published var smartBoardEditor: Pinboard?
+    @Published private(set) var analyses: [UUID: ContentAnalysis] = [:]
     @Published var boardEditor: Pinboard?
     @Published var boardRemoval: Pinboard?
     @Published var textEditor: TextEditRequest?
@@ -200,8 +202,11 @@ final class AppState: ObservableObject {
         let generation = searchGeneration
         searchTask?.cancel()
         indexingTask?.cancel()
+        let allEntries = entries
+        let board = pinboards.first { $0.id == selectedPinboardID }
+        let rule = board?.rule
         var entries = entries
-        if let boardID = selectedPinboardID { entries = entries.filter { ($0.pinboardIDs ?? []).contains(boardID) } }
+        if let boardID = selectedPinboardID, rule == nil { entries = entries.filter { ($0.pinboardIDs ?? []).contains(boardID) } }
         if let sourceFilter { entries = entries.filter { ($0.source.bundleID ?? $0.source.name) == sourceFilter } }
         let calendar = Calendar.current
         let start = calendar.startOfDay(for: .now)
@@ -215,13 +220,16 @@ final class AppState: ObservableObject {
             entries = entries.filter { $0.capturedAt >= week }
         default: break
         }
-        let order = selectedPinboardID.flatMap { id in pinboards.first { $0.id == id }?.order } ?? visibleOrder
+        let order = rule == nil ? (board?.order ?? visibleOrder) : visibleOrder
         let query = query
         let favorites = favoritesOnly, kind = contentFilter
-        if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+        indexingTask = Task(priority: .utility) { [weak self, searchIndex] in
+            guard let analysis = try? await searchIndex.analyze(allEntries), !Task.isCancelled, let self, generation == self.searchGeneration else { return }
+            self.analyses = analysis
+        }
+        if rule == nil && !["color", "code", "json"].contains(kind) && query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             setSearchResults(HistorySearch.filter(entries, order: order, query: "", favoritesOnly: favorites, kind: kind))
             isSearching = false
-            indexingTask = Task(priority: .utility) { [searchIndex] in try? await searchIndex.prepare(entries) }
             return
         }
         isSearching = true
@@ -229,7 +237,7 @@ final class AppState: ObservableObject {
             if debounce { try? await Task.sleep(for: .milliseconds(100)) }
             guard !Task.isCancelled else { return }
             guard let searchIndex = self?.searchIndex else { return }
-            guard let result = try? await searchIndex.filter(entries, order: order, query: query, favoritesOnly: favorites, kind: kind) else { return }
+            guard let result = try? await searchIndex.filter(entries, order: order, query: query, favoritesOnly: favorites, kind: kind, rule: rule) else { return }
             guard !Task.isCancelled, let self, generation == self.searchGeneration else { return }
             self.setSearchResults(result)
             self.isSearching = false
@@ -361,6 +369,15 @@ final class AppState: ObservableObject {
         let index = scopes.firstIndex(of: selectedPinboardID) ?? 0
         selectScope(scopes[(index + offset + scopes.count) % scopes.count])
     }
+    func beginSmartBoardCreation() {
+        message = nil
+        commitBoardEditing()
+        smartBoardEditor = Pinboard(name: L("智能分类板"), color: "purple", rule: SmartRule())
+    }
+    func copyRepresentation(_ text: String, of entry: ClipboardEntry) {
+        var value = entry; value.kind = .text; value.text = text; value.richTextData = nil
+        copy(value)
+    }
     func beginBoardCreation() {
         commitBoardEditing()
         searchExpanded = false; query = ""
@@ -375,6 +392,7 @@ final class AppState: ObservableObject {
     }
     func savePinboard(_ board: Pinboard) {
         submit({ [repository] in try await repository.savePinboard(board) }, onSuccess: { [weak self] in
+            self?.smartBoardEditor = nil
             self?.selectScope(board.id)
         })
     }
@@ -388,6 +406,7 @@ final class AppState: ObservableObject {
         submit { [repository] in try await repository.pin(entry.id, to: board.id, before: before, remove: remove) }
     }
     func acceptCardDrop(_ providers: [NSItemProvider], to board: Pinboard, before: UUID? = nil) -> Bool {
+        guard board.rule == nil else { return false }
         guard let provider = providers.first(where: { $0.canLoadObject(ofClass: NSString.self) }) else { return false }
         _ = provider.loadObject(ofClass: NSString.self) { [weak self] object, _ in
             guard let text = object as? String, let id = UUID(uuidString: text) else { return }
@@ -402,7 +421,7 @@ final class AppState: ObservableObject {
         if let id = request.entryID {
             submit({ [repository] in try await repository.editText(id, text: text) }, onSuccess: { [weak self] in self?.textEditor = nil })
         } else {
-            let boardID = selectedPinboardID
+            let boardID = pinboards.first { $0.id == selectedPinboardID && $0.rule == nil }?.id
             let enroll = cloudSync.enabled && cloudSync.isConfigured
             submit({ [repository] in
                 var snapshot = try await repository.insert(ClipboardCapture(content: .text(text), source: CaptureSource(name: "Paste", bundleID: Bundle.main.bundleIdentifier)), enrollForSync: enroll)

@@ -245,7 +245,7 @@ struct SyncTests {
         var b = a; b.fields = Set(a.fields.reversed()); b.parents = Set(a.parents.reversed())
         let encoder = JSONEncoder(); encoder.outputFormatting = .sortedKeys
         #expect(try encoder.encode(a) == encoder.encode(b))
-        b.schema = 2
+        b.schema = 3
         #expect(throws: SyncFailure.newerVersion) { try b.validate() }
     }
 }
