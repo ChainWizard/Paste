@@ -8,6 +8,7 @@ final class ClipboardPanel: NSPanel {
     override var canBecomeKey: Bool { allowsKeyboardFocus }
     override var canBecomeMain: Bool { false }
     var handleKey: ((NSEvent) -> Bool)?
+    var handleScroll: ((NSEvent) -> Bool)?
     var onPointerDown: ((NSEvent) -> Void)?
     private(set) var focusRevision: UInt = 0
     override func makeFirstResponder(_ responder: NSResponder?) -> Bool {
@@ -16,6 +17,7 @@ final class ClipboardPanel: NSPanel {
         return accepted
     }
     override func sendEvent(_ event: NSEvent) {
+        if event.type == .scrollWheel, handleScroll?(event) == true { return }
         if event.type == .flagsChanged { onModifiersChanged?(event.modifierFlags) }
         if event.type == .keyDown, handleKey?(event) == true { return }
         let focusBeforeDispatch = focusRevision
@@ -150,6 +152,7 @@ final class ClipboardPanelController: NSObject, NSWindowDelegate {
         panel.contentView = container
         panel.initialFirstResponder = container
         panel.handleKey = { [weak self] in self?.handleKey($0) ?? false }
+        panel.handleScroll = { [weak self] in self?.handleScroll($0) ?? false }
         panel.onPointerDown = { [weak self] in self?.handlePanelClick($0) }
         panel.onModifiersChanged = { [weak state] flags in
             guard let state else { return }
@@ -353,6 +356,35 @@ final class ClipboardPanelController: NSObject, NSWindowDelegate {
         if panel.frame.contains(location) { return }
         if let previewWindow, previewWindow.isVisible, previewWindow.frame.contains(location) { return }
         hide()
+    }
+
+    func handleScroll(_ event: NSEvent, at location: NSPoint? = nil) -> Bool {
+        // Only translate a discrete vertical mouse wheel over the card strip.
+        // Precise trackpad/Magic Mouse gestures and horizontal wheels keep native handling.
+        guard event.type == .scrollWheel, !event.hasPreciseScrollingDeltas,
+              abs(event.scrollingDeltaY) > abs(event.scrollingDeltaX),
+              event.modifierFlags.intersection([.command, .option, .control]).isEmpty,
+              panel.isVisible, !isHiding, trackingMenus == 0, panel.attachedSheet == nil,
+              let root = panel.contentView else { return false }
+        let windowPoint = location ?? event.locationInWindow
+        let point = root.superview?.convert(windowPoint, from: nil) ?? windowPoint
+        var hit = root.hitTest(point)
+        while let view = hit {
+            if let scroll = view as? NSScrollView {
+                guard scroll.identifier?.rawValue == "Paste.cardStrip", let document = scroll.documentView,
+                      document.bounds.width > scroll.contentView.bounds.width else { return false }
+                let clip = scroll.contentView
+                var target = clip.bounds
+                // Line-based wheel deltas need point scaling. NSEvent already applies
+                // the user's natural-scroll direction; do not invert it a second time.
+                target.origin.x -= event.scrollingDeltaY * 32
+                clip.scroll(to: clip.constrainBoundsRect(target).origin)
+                scroll.reflectScrolledClipView(clip)
+                return true
+            }
+            hit = view.superview
+        }
+        return false
     }
 
     func handleKey(_ event: NSEvent) -> Bool {

@@ -21,7 +21,7 @@ struct ClipboardPanelView: View {
                             LazyHStack(spacing: 24) {
                                 ForEach(Array(state.filteredEntries.enumerated()), id: \.element.id) { index, entry in ClipboardCardView(entry: entry, state: state, quickNumber: index < 9 ? index + 1 : nil).id(entry.id) }
                             }.padding(.horizontal, 22).padding(.top, 8).padding(.bottom, 24)
-                                .background(HiddenNativeScrollIndicators().frame(width: 0, height: 0).accessibilityHidden(true))
+                                .background(HiddenNativeScrollIndicators(cardStrip: true).frame(width: 0, height: 0).accessibilityHidden(true))
                         }.scrollIndicators(.hidden)
                         .onChange(of: state.selectedID) { _, id in
                             guard let id else { return }
@@ -350,11 +350,15 @@ private struct PanelActionsMenu: NSViewRepresentable {
 
 /// Keep native indicators disabled even when AppKit uses legacy/always-visible scrollers.
 private struct HiddenNativeScrollIndicators: NSViewRepresentable {
-    func makeNSView(context: Context) -> IndicatorGuardView { IndicatorGuardView() }
-    func updateNSView(_ view: IndicatorGuardView, context: Context) { view.attach() }
+    var cardStrip = false
+    func makeNSView(context: Context) -> IndicatorGuardView {
+        let view = IndicatorGuardView(); view.cardStrip = cardStrip; return view
+    }
+    func updateNSView(_ view: IndicatorGuardView, context: Context) { view.cardStrip = cardStrip; view.attach() }
     static func dismantleNSView(_ view: IndicatorGuardView, coordinator: ()) { view.detach() }
 
     final class IndicatorGuardView: NSView {
+        var cardStrip = false
         private weak var scrollView: NSScrollView?
         private var observations: [NSKeyValueObservation] = []
 
@@ -385,10 +389,12 @@ private struct HiddenNativeScrollIndicators: NSViewRepresentable {
         }
         func detach() {
             observations.removeAll()
+            if cardStrip, scrollView?.identifier?.rawValue == "Paste.cardStrip" { scrollView?.identifier = nil }
             scrollView = nil
         }
         private func hideIndicators() {
             guard let scroll = scrollView else { return }
+            if cardStrip { scroll.identifier = NSUserInterfaceItemIdentifier("Paste.cardStrip") }
             if scroll.hasHorizontalScroller { scroll.hasHorizontalScroller = false }
             if scroll.hasVerticalScroller { scroll.hasVerticalScroller = false }
             scroll.horizontalScroller?.isHidden = true

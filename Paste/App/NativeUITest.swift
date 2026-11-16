@@ -155,6 +155,34 @@ enum NativeUITest {
             scroll.contentView.scroll(to: NSPoint(x: origin.x + 120, y: origin.y))
             scroll.reflectScrolledClipView(scroll.contentView)
             expect(scroll.contentView.bounds.minX > origin.x, "horizontal content still scrolls without an indicator")
+            let pointer = scroll.convert(NSPoint(x: scroll.bounds.midX, y: scroll.bounds.midY), to: nil)
+            func wheel(_ y: Int32, x: Int32 = 0, precise: Bool = false) -> NSEvent {
+                let cg = CGEvent(scrollWheelEvent2Source: nil, units: precise ? .pixel : .line, wheelCount: 2, wheel1: y, wheel2: x, wheel3: 0)!
+                cg.flags = []
+                cg.setIntegerValueField(.scrollWheelEventIsContinuous, value: precise ? 1 : 0)
+                return NSEvent(cgEvent: cg)!
+            }
+            let selectionBeforeWheel = state.selectedID
+            // RTL starts at the right edge. Begin in the middle so both directions
+            // can move; edge clamping has its own assertions below.
+            if let document = scroll.documentView {
+                let middle = document.bounds.minX + (document.bounds.width - scroll.contentView.bounds.width) / 2
+                scroll.contentView.scroll(to: NSPoint(x: middle, y: origin.y))
+                scroll.reflectScrolledClipView(scroll.contentView)
+            }
+            let startX = scroll.contentView.bounds.minX
+            expect(controller.handleScroll(wheel(-3), at: pointer) && scroll.contentView.bounds.minX > startX, "vertical mouse wheel moves cards right")
+            let rightX = scroll.contentView.bounds.minX
+            expect(controller.handleScroll(wheel(3), at: pointer) && scroll.contentView.bounds.minX < rightX, "reverse mouse wheel moves cards left")
+            let beforePrecise = scroll.contentView.bounds.origin
+            expect(!controller.handleScroll(wheel(-20, precise: true), at: pointer) && scroll.contentView.bounds.origin == beforePrecise, "precise trackpad scrolling remains native")
+            expect(!controller.handleScroll(wheel(0, x: -3), at: pointer), "horizontal mouse wheel remains native")
+            let modifiedCG = wheel(-3).cgEvent!; modifiedCG.flags = .maskControl
+            expect(!controller.handleScroll(NSEvent(cgEvent: modifiedCG)!, at: pointer), "control wheel is preserved for system gestures")
+            expect(controller.handleScroll(wheel(-10000), at: pointer) && abs(scroll.contentView.bounds.maxX - (scroll.documentView?.bounds.maxX ?? 0)) < 1, "mouse wheel clamps at trailing edge")
+            expect(controller.handleScroll(wheel(10000), at: pointer) && abs(scroll.contentView.bounds.minX - (scroll.documentView?.bounds.minX ?? 0)) < 1, "mouse wheel clamps at leading edge")
+            expect(!controller.handleScroll(wheel(-3), at: NSPoint(x: 30, y: panel.contentView!.bounds.height - 25)), "wheel outside cards does not move card strip")
+            expect(state.selectedID == selectionBeforeWheel && panel.isVisible, "wheel browsing preserves selection and panel visibility")
             scroll.contentView.scroll(to: origin)
             scroll.scrollerStyle = .overlay
             scroll.hasHorizontalScroller = true
@@ -268,7 +296,7 @@ enum NativeUITest {
         failures += try await checkRecognition(output: output)
         failures += try await NativeSettingsTest.run()
         failures += try await checkPanelInteractions(output: output)
-        let report: [String: Any] = ["passed": failures.isEmpty, "failures": failures, "fixtureOnly": true, "checks": 128, "language": L10n.language, "rightToLeft": L10n.isRTL, "screens": NSScreen.screens.count, "accessibilityGranted": state.accessibilityGranted]
+        let report: [String: Any] = ["passed": failures.isEmpty, "failures": failures, "fixtureOnly": true, "checks": 137, "language": L10n.language, "rightToLeft": L10n.isRTL, "screens": NSScreen.screens.count, "accessibilityGranted": state.accessibilityGranted]
         let data = try JSONSerialization.data(withJSONObject: report, options: [.prettyPrinted, .sortedKeys])
         try data.write(to: output.appendingPathComponent("verification.json"))
         print(String(data: data, encoding: .utf8)!)
