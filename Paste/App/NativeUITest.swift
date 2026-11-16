@@ -264,14 +264,69 @@ enum NativeUITest {
         try await Task.sleep(for: .milliseconds(100))
         try render(panel, to: output.appendingPathComponent("empty-paused.png"))
         controller.hide(animated: false)
+        failures += try await checkBoardStrip(output: output)
         failures += try await checkRecognition(output: output)
         failures += try await NativeSettingsTest.run()
         failures += try await checkPanelInteractions(output: output)
-        let report: [String: Any] = ["passed": failures.isEmpty, "failures": failures, "fixtureOnly": true, "checks": 122, "language": L10n.language, "rightToLeft": L10n.isRTL, "screens": NSScreen.screens.count, "accessibilityGranted": state.accessibilityGranted]
+        let report: [String: Any] = ["passed": failures.isEmpty, "failures": failures, "fixtureOnly": true, "checks": 128, "language": L10n.language, "rightToLeft": L10n.isRTL, "screens": NSScreen.screens.count, "accessibilityGranted": state.accessibilityGranted]
         let data = try JSONSerialization.data(withJSONObject: report, options: [.prettyPrinted, .sortedKeys])
         try data.write(to: output.appendingPathComponent("verification.json"))
         print(String(data: data, encoding: .utf8)!)
         if !failures.isEmpty { throw NSError(domain: "NativeUITest", code: 1, userInfo: [NSLocalizedDescriptionKey: failures.joined(separator: ", ")]) }
+    }
+
+    private static func checkBoardStrip(output: URL) async throws -> [String] {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("PasteBoardStrip-\(UUID())")
+        let domain = "PasteBoardStrip.\(UUID())"
+        let defaults = UserDefaults(suiteName: domain)!
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let state = AppState(directory: directory, observesClipboard: false, defaults: defaults, allowsSystemChanges: false)
+        state.start(); await state.waitForPendingOperations()
+        let controller = ClipboardPanelController(state: state, openSettings: {})
+        controller.panel.allowsKeyboardFocus = false; controller.panel.ignoresMouseEvents = true
+        controller.show(animated: false)
+        defer { controller.hide(animated: false); defaults.removePersistentDomain(forName: domain) }
+        controller.panel.setContentSize(NSSize(width: 1100, height: 332))
+        for board in [Pinboard(name: "test"), Pinboard(name: L("未命名"), color: "red")] { state.savePinboard(board); await state.waitForPendingOperations() }
+        state.selectScope()
+        try await Task.sleep(for: .milliseconds(300))
+        func strip(in view: NSView) -> NSScrollView? {
+            if let scroll = view as? NSScrollView, scroll.bounds.height < 70 { return scroll }
+            for child in view.subviews { if let found = strip(in: child) { return found } }
+            return nil
+        }
+        guard let root = controller.panel.contentView, let scroll = strip(in: root), let document = scroll.documentView else { throw CocoaError(.validationMissingMandatoryProperty) }
+        var failures: [String] = []
+        func expect(_ value: Bool, _ name: String) { if !value { failures.append(name) } }
+        expect(document.bounds.width <= scroll.contentView.bounds.width + 1 && document.bounds.width > 100, "two short board titles fit completely without scrolling")
+        try render(controller.panel, to: output.appendingPathComponent("board-strip-short.png"))
+        let layout = NativeTestWindow(contentRect: NSRect(x: 0, y: 0, width: 1100, height: 332), styleMask: [.borderless], backing: .buffered, defer: false)
+        layout.isReleasedWhenClosed = false; layout.ignoresMouseEvents = true
+        layout.contentView = NSHostingView(rootView: ClipboardPanelView(state: state, openSettings: {}, close: {}, focusSearch: {}, searchReady: { _ in }).background(Color.white).environment(\.colorScheme, .light))
+        layout.orderFront(nil)
+        try await Task.sleep(for: .milliseconds(200))
+        try render(layout, to: output.appendingPathComponent("board-strip-layout.png")); layout.close()
+        state.selectScope(favorites: true)
+        try await Task.sleep(for: .milliseconds(200))
+        expect(document.bounds.width <= scroll.contentView.bounds.width + 1, "favorites scope width includes all spacing")
+        state.selectScope()
+        for index in 1...8 { state.savePinboard(Pinboard(name: "分类板 \(index) — Saved snippets")); await state.waitForPendingOperations() }
+        try await Task.sleep(for: .milliseconds(300))
+        expect(document.bounds.width > scroll.contentView.bounds.width && scroll.contentView.bounds.width <= 441, "many boards overflow into bounded scroll area")
+        let lastBounds = scroll.contentView.bounds
+        print("Board strip: viewport=\(lastBounds), document=\(document.bounds)")
+        // The row has 3 pt outer padding beyond the final tab.
+        expect(L10n.isRTL ? lastBounds.minX <= 4 : lastBounds.maxX >= document.bounds.maxX - 4, "selected final board is scrolled fully into view")
+        try render(controller.panel, to: output.appendingPathComponent("board-strip-overflow.png"))
+        state.searchExpanded = true
+        try await Task.sleep(for: .milliseconds(300))
+        expect(scroll.contentView.bounds.width <= 171 && !scroll.hasHorizontalScroller, "search uses compact scrollable board icons without scrollbar")
+        state.searchExpanded = false; state.selectScope()
+        try await Task.sleep(for: .milliseconds(300))
+        let firstBounds = scroll.contentView.bounds
+        expect(L10n.isRTL ? firstBounds.maxX >= document.bounds.maxX - 4 : firstBounds.minX <= 4, "returning to clipboard reveals first scope")
+        await state.stopAndFlush()
+        return failures
     }
 
     private static func checkRecognition(output: URL) async throws -> [String] {

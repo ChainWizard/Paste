@@ -7,6 +7,7 @@ struct ClipboardPanelView: View {
     let focusSearch: () -> Void
     let searchReady: (NSSearchField) -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var boardContentWidth: CGFloat = 0
 
     var body: some View {
         GeometryReader { geometry in
@@ -74,7 +75,7 @@ struct ClipboardPanelView: View {
                 SearchField(text: $state.query, onReady: searchReady, onFocusChange: { state.searchFocused = $0 })
                     .padding(.leading, 26)
                     .padding(.trailing, 26)
-                    .frame(width: searching ? min(750, max(150, width - (compact ? 180 : 360))) : 0, height: 28)
+                    .frame(width: searching ? searchFieldWidth(width) : 0, height: 28)
                     .background(Color.primary.opacity(0.055), in: Capsule())
                     .overlay(Capsule().strokeBorder(state.searchFocused ? Color.accentColor.opacity(0.55) : .clear, lineWidth: 2)
                         .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: state.searchFocused))
@@ -98,13 +99,24 @@ struct ClipboardPanelView: View {
                         else { Text(state.selectedPinboardID.flatMap { id in state.pinboards.first { $0.id == id }?.name } ?? (state.favoritesOnly ? L("收藏") : L("剪贴板"))) }
                     }.menuStyle(.borderlessButton).fixedSize()
                 } else {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 8) {
-                            scopeButton(L("剪贴板"), symbol: "clock.arrow.circlepath", favorite: false)
-                            if state.favoritesOnly { scopeButton(L("收藏"), symbol: "star", favorite: true) }
-                            ForEach(state.pinboards.filter { $0.id != state.boardEditor?.id }) { board in boardTab(board) }
-                        }.padding(.horizontal, 3).background(HiddenNativeScrollIndicators().frame(width: 0, height: 0).accessibilityHidden(true))
-                    }.frame(width: boardStripWidth, height: 30)
+                    ScrollViewReader { proxy in
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 8) {
+                                scopeButton(L("剪贴板"), symbol: "clock.arrow.circlepath", favorite: false).id("history")
+                                if state.favoritesOnly { scopeButton(L("收藏"), symbol: "star", favorite: true).id("favorites") }
+                                ForEach(state.pinboards.filter { $0.id != state.boardEditor?.id }) { board in boardTab(board).id(board.id.uuidString) }
+                            }
+                            .fixedSize(horizontal: true, vertical: false)
+                            .padding(.horizontal, 3)
+                            .background(GeometryReader { geometry in
+                                Color.clear.preference(key: BoardStripWidthPreference.self, value: geometry.size.width)
+                            })
+                            .background(HiddenNativeScrollIndicators().frame(width: 0, height: 0).accessibilityHidden(true))
+                        }.frame(width: boardStripWidth(containerWidth: width), height: 30)
+                        .onPreferenceChange(BoardStripWidthPreference.self) { boardContentWidth = $0 }
+                        .onChange(of: boardContentWidth) { _, _ in proxy.scrollTo(selectedBoardAnchor) }
+                        .onChange(of: selectedBoardAnchor) { _, id in proxy.scrollTo(id) }
+                    }
                 }
                 if let board = state.boardEditor {
                     inlineBoardTitle(board)
@@ -112,6 +124,7 @@ struct ClipboardPanelView: View {
                 }
                 if !searching {
                     Button { state.beginBoardCreation() } label: { Image(systemName: "plus").font(.system(size: 15, weight: .light)) }
+                        .frame(width: 22, height: 28)
                         .help(L("新建分类板 · ⇧⌘N"))
                         .contextMenu { Button(L("新建智能分类板…")) { state.beginSmartBoardCreation() } }
                 }
@@ -161,10 +174,15 @@ struct ClipboardPanelView: View {
             .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().help(L("筛选")).accessibilityLabel(L("内容类型：\(L10n.string(state.contentFilter))"))
     }
     private var searching: Bool { state.searchExpanded || !state.query.isEmpty }
-    private var boardStripWidth: CGFloat {
-        if searching { return min(170, CGFloat(30 + state.pinboards.count * 24 + (state.favoritesOnly ? 24 : 0))) }
-        let names = state.pinboards.reduce(0) { total, board in total + min(180, board.name.widthForPanel + 26) }
-        return min(440, CGFloat(L("剪贴板").widthForPanel + 40 + names + (state.favoritesOnly ? L("收藏").widthForPanel + 30 : 0)))
+    private var selectedBoardAnchor: String { state.selectedPinboardID?.uuidString ?? (state.favoritesOnly ? "favorites" : "history") }
+    private func searchFieldWidth(_ width: CGFloat) -> CGFloat { min(750, max(150, width - (width < 760 ? 180 : 360))) }
+    private func boardStripWidth(containerWidth: CGFloat) -> CGFloat {
+        // Measure the actual SwiftUI row, including symbols, padding and spacing.
+        // Estimating from text alone clipped even two short board names.
+        let editorWidth = state.boardEditor.map { min(200, max(48, $0.name.widthForPanel + 8)) + 44 } ?? 0
+        let controlsWidth = searching ? searchFieldWidth(containerWidth) + 30 : 92
+        let available = max(40, containerWidth - 100 - controlsWidth - editorWidth)
+        return min(max(1, boardContentWidth), searching ? 170 : 440, available)
     }
     private var hasFilters: Bool { state.contentFilter != "all" || state.sourceFilter != nil || state.dateFilter != "anyTime" }
     private var sources: [(String, String)] {
@@ -187,7 +205,7 @@ struct ClipboardPanelView: View {
                 if !searching { Text(board.name).lineLimit(1) }
             }.font(.system(size: 12, weight: .medium)).padding(.horizontal, searching ? 4 : 8).padding(.vertical, 5)
                 .background(state.selectedPinboardID == board.id ? Color.primary.opacity(0.08) : .clear, in: Capsule())
-        }.buttonStyle(.plain)
+        }.buttonStyle(.plain).fixedSize(horizontal: true, vertical: false).help(board.name).accessibilityLabel(board.name)
             .onDrop(of: [.text], isTargeted: nil) { state.acceptCardDrop($0, to: board) }
             .contextMenu {
                 if board.rule != nil { Button(L("编辑规则…")) { state.message = nil; state.smartBoardEditor = board } }
@@ -232,6 +250,11 @@ struct ClipboardPanelView: View {
         return state.favoritesOnly ? L("收藏为空") : L("历史记录为空")
     }
 
+}
+
+private struct BoardStripWidthPreference: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
 }
 
 /// A pull-down button anchors the first menu row below the toolbar instead of
