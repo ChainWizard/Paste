@@ -206,7 +206,8 @@ struct ClipboardPanelView: View {
             }.font(.system(size: 12, weight: .medium)).padding(.horizontal, searching ? 4 : 8).padding(.vertical, 5)
                 .background(state.selectedPinboardID == board.id ? Color.primary.opacity(0.08) : .clear, in: Capsule())
         }.buttonStyle(.plain).fixedSize(horizontal: true, vertical: false).help(board.name).accessibilityLabel(board.name)
-            .onDrop(of: [.text], isTargeted: nil) { state.acceptCardDrop($0, to: board) }
+            .onDrag { state.pinboardDragProvider(board) }
+            .modifier(PinboardTabDropTarget(state: state, board: board))
             .contextMenu {
                 if board.rule != nil { Button(L("编辑规则…")) { state.message = nil; state.smartBoardEditor = board } }
                 Button(L("重命名")) { state.searchExpanded = false; state.query = ""; state.boardEditor = board }
@@ -250,6 +251,58 @@ struct ClipboardPanelView: View {
         return state.favoritesOnly ? L("收藏为空") : L("历史记录为空")
     }
 
+}
+
+private struct TabWidthPreference: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
+}
+
+private struct PinboardTabDropTarget: ViewModifier {
+    let state: AppState
+    let board: Pinboard
+    @State private var width: CGFloat = 0
+    @State private var insertionAfter: Bool?
+    @Environment(\.layoutDirection) private var direction
+    func body(content: Content) -> some View {
+        content
+            .background(GeometryReader { geometry in Color.clear.preference(key: TabWidthPreference.self, value: geometry.size.width) })
+            .onPreferenceChange(TabWidthPreference.self) { width = $0 }
+            .overlay(alignment: insertionAfter == true ? .trailing : .leading) {
+                if insertionAfter != nil { Capsule().fill(Color.accentColor).frame(width: 2, height: 24).allowsHitTesting(false) }
+            }
+            .onDrop(of: [AppState.pinboardDragType, .text], delegate: PinboardTabDropDelegate(state: state, board: board, width: width, rightToLeft: direction == .rightToLeft, insertionAfter: $insertionAfter))
+    }
+}
+
+struct PinboardTabDropDelegate: DropDelegate {
+    let state: AppState
+    let board: Pinboard
+    let width: CGFloat
+    let rightToLeft: Bool
+    @Binding var insertionAfter: Bool?
+    static func isAfter(x: CGFloat, width: CGFloat, rightToLeft: Bool) -> Bool { rightToLeft ? x < width / 2 : x >= width / 2 }
+    func validateDrop(info: DropInfo) -> Bool {
+        info.hasItemsConforming(to: [AppState.pinboardDragType]) || (board.rule == nil && info.hasItemsConforming(to: [.text]))
+    }
+    func dropUpdated(info: DropInfo) -> DropProposal? {
+        guard validateDrop(info: info) else { return DropProposal(operation: .forbidden) }
+        if info.hasItemsConforming(to: [AppState.pinboardDragType]) {
+            insertionAfter = Self.isAfter(x: info.location.x, width: width, rightToLeft: rightToLeft)
+            return DropProposal(operation: .move)
+        }
+        insertionAfter = nil
+        return DropProposal(operation: .copy)
+    }
+    func dropExited(info: DropInfo) { insertionAfter = nil }
+    func performDrop(info: DropInfo) -> Bool {
+        insertionAfter = nil
+        if info.hasItemsConforming(to: [AppState.pinboardDragType]) {
+            return state.acceptPinboardDrop(info.itemProviders(for: [AppState.pinboardDragType]), relativeTo: board.id,
+                after: Self.isAfter(x: info.location.x, width: width, rightToLeft: rightToLeft))
+        }
+        return state.acceptCardDrop(info.itemProviders(for: [.text]), to: board)
+    }
 }
 
 private struct BoardStripWidthPreference: PreferenceKey {

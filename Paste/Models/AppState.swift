@@ -402,6 +402,26 @@ final class AppState: ObservableObject {
     func movePinboard(_ board: Pinboard, by offset: Int) {
         submit { [repository] in try await repository.movePinboard(board.id, by: offset) }
     }
+    static let pinboardDragType = UTType(exportedAs: "local.paste.pinboard-id", conformingTo: .data)
+    func pinboardDragProvider(_ board: Pinboard) -> NSItemProvider {
+        let provider = NSItemProvider()
+        let data = Data(board.id.uuidString.utf8)
+        provider.registerDataRepresentation(forTypeIdentifier: Self.pinboardDragType.identifier, visibility: .ownProcess) { completion in
+            completion(data, nil); return nil
+        }
+        return provider
+    }
+    func acceptPinboardDrop(_ providers: [NSItemProvider], relativeTo targetID: UUID, after: Bool) -> Bool {
+        guard let provider = providers.first(where: { $0.hasItemConformingToTypeIdentifier(Self.pinboardDragType.identifier) }) else { return false }
+        provider.loadDataRepresentation(forTypeIdentifier: Self.pinboardDragType.identifier) { [weak self] data, _ in
+            guard let data, data.count == 36, let text = String(data: data, encoding: .utf8), let id = UUID(uuidString: text), id != targetID else { return }
+            Task { @MainActor in
+                guard let self else { return }
+                self.submit { [repository = self.repository] in try await repository.movePinboard(id, relativeTo: targetID, after: after) }
+            }
+        }
+        return true
+    }
     func pin(_ entry: ClipboardEntry, to board: Pinboard, before: UUID? = nil, remove: Bool = false) {
         submit { [repository] in try await repository.pin(entry.id, to: board.id, before: before, remove: remove) }
     }

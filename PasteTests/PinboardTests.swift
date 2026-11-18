@@ -33,6 +33,34 @@ import Testing
         #expect(snapshot.entries.map(\.id) == [second])
     }
 
+    @Test func droppedBoardsMoveRelativeToTargetAndPersistWithoutChangingMembers() async throws {
+        let directory = try temporaryHistory(); defer { try? FileManager.default.removeItem(at: directory) }
+        let repo = HistoryRepository(directory: directory)
+        _ = try await repo.load(policy: HistoryPolicy())
+        _ = try await repo.configureSync(enabled: true, deviceName: "Fixture")
+        _ = try await repo.bindSyncAccount("test", generation: "g")
+        let a = Pinboard(name: "A"), b = Pinboard(name: "B", rule: SmartRule(kind: .color)), c = Pinboard(name: "C")
+        for board in [a,b,c] { _ = try await repo.savePinboard(board) }
+        let record = try await repo.insert(ClipboardCapture(content: .text("#123"), source: CaptureSource(name: "Fixture", bundleID: nil))).entries[0]
+        let pinned = try await repo.pin(record.id, to: a.id)
+        let moved = try await repo.movePinboard(c.id, relativeTo: a.id, after: false)
+        #expect(moved.pinboards.map(\.id) == [c.id,a.id,b.id])
+        #expect(moved.entries == pinned.entries && moved.pinboards.first(where: { $0.id == a.id })?.order == [record.id])
+        let after = try await repo.movePinboard(c.id, relativeTo: b.id, after: true)
+        #expect(after.pinboards.map(\.id) == [a.id,b.id,c.id])
+        let smart = try await repo.movePinboard(b.id, relativeTo: a.id, after: false)
+        #expect(smart.pinboards.map(\.id) == [b.id,a.id,c.id])
+        #expect(smart.pinboards[0].rule == b.rule)
+        for (source,target) in [(a.id,a.id),(UUID(),a.id),(a.id,UUID())] {
+            let unchanged = try await repo.movePinboard(source, relativeTo: target, after: true)
+            #expect(unchanged.revision == smart.revision && unchanged.pinboards == smart.pinboards)
+        }
+        let restored = try await HistoryRepository(directory: directory).load(policy: HistoryPolicy())
+        #expect(restored.pinboards == smart.pinboards && restored.entries == pinned.entries)
+        let pending = try await repo.syncPending(account: "test", generation: "g", limit: 1000)
+        #expect(pending.contains { $0.operation.boardOrder == [b.id,a.id,c.id] })
+    }
+
     @Test func editingAndAliasPreserveIdentityAndPayload() async throws {
         let directory = try temporaryHistory()
         defer { try? FileManager.default.removeItem(at: directory) }

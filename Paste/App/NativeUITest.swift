@@ -296,7 +296,7 @@ enum NativeUITest {
         failures += try await checkRecognition(output: output)
         failures += try await NativeSettingsTest.run()
         failures += try await checkPanelInteractions(output: output)
-        let report: [String: Any] = ["passed": failures.isEmpty, "failures": failures, "fixtureOnly": true, "checks": 137, "language": L10n.language, "rightToLeft": L10n.isRTL, "screens": NSScreen.screens.count, "accessibilityGranted": state.accessibilityGranted]
+        let report: [String: Any] = ["passed": failures.isEmpty, "failures": failures, "fixtureOnly": true, "checks": 146, "language": L10n.language, "rightToLeft": L10n.isRTL, "screens": NSScreen.screens.count, "accessibilityGranted": state.accessibilityGranted]
         let data = try JSONSerialization.data(withJSONObject: report, options: [.prettyPrinted, .sortedKeys])
         try data.write(to: output.appendingPathComponent("verification.json"))
         print(String(data: data, encoding: .utf8)!)
@@ -353,6 +353,32 @@ enum NativeUITest {
         try await Task.sleep(for: .milliseconds(300))
         let firstBounds = scroll.contentView.bounds
         expect(L10n.isRTL ? firstBounds.maxX >= document.bounds.maxX - 4 : firstBounds.minX <= 4, "returning to clipboard reveals first scope")
+        let initialBoards = state.pinboards, ids = state.pinboards.map(\.id)
+        let source = initialBoards.last!, destination = initialBoards.first!
+        state.selectScope(destination.id)
+        let provider = state.pinboardDragProvider(source)
+        expect(provider.hasItemConformingToTypeIdentifier(AppState.pinboardDragType.identifier) && !provider.canLoadObject(ofClass: NSString.self), "tab drag has its own payload distinct from card text")
+        expect(state.pinboards == initialBoards, "starting or cancelling tab drag does not reorder")
+        expect(!state.acceptPinboardDrop([NSItemProvider(object: "unrelated" as NSString)], relativeTo: destination.id, after: false), "ordinary text cannot reorder tabs")
+        func waitForOrder(_ expected: [UUID]) async -> Bool {
+            for _ in 0..<50 {
+                await state.waitForPendingOperations()
+                if state.pinboards.map(\.id) == expected { return true }
+                try? await Task.sleep(for: .milliseconds(20))
+            }
+            return false
+        }
+        let beforeAccepted = state.acceptPinboardDrop([provider], relativeTo: destination.id, after: false)
+        let beforeSaved = await waitForOrder([source.id] + Array(ids.dropLast()))
+        expect(beforeAccepted && beforeSaved, "tab provider drop inserts before destination")
+        expect(state.selectedPinboardID == destination.id, "tab drag preserves selected scope")
+        let afterAccepted = state.acceptPinboardDrop([provider], relativeTo: initialBoards[initialBoards.count - 2].id, after: true)
+        let afterSaved = await waitForOrder(ids)
+        expect(afterAccepted && afterSaved, "tab provider drop inserts after destination")
+        expect(!PinboardTabDropDelegate.isAfter(x: 10, width: 100, rightToLeft: false) && PinboardTabDropDelegate.isAfter(x: 90, width: 100, rightToLeft: false), "LTR drop halves map to before and after")
+        expect(PinboardTabDropDelegate.isAfter(x: 10, width: 100, rightToLeft: true) && !PinboardTabDropDelegate.isAfter(x: 90, width: 100, rightToLeft: true), "RTL drop halves map to reversed physical positions")
+        let restored = try await HistoryRepository(directory: directory).load(policy: HistoryPolicy())
+        expect(restored.pinboards.map(\.id) == ids, "dragged tab order persists on reload")
         await state.stopAndFlush()
         return failures
     }

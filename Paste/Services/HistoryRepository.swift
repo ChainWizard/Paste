@@ -204,6 +204,17 @@ actor HistoryRepository {
         return try commit(entries, boards: next)
     }
 
+    func movePinboard(_ id: UUID, relativeTo targetID: UUID, after: Bool) throws -> HistorySnapshot {
+        var next = pinboards
+        if id != targetID, let source = next.firstIndex(where: { $0.id == id }), next.contains(where: { $0.id == targetID }) {
+            let board = next.remove(at: source)
+            let target = next.firstIndex(where: { $0.id == targetID })!
+            next.insert(board, at: target + (after ? 1 : 0))
+        }
+        guard next != pinboards else { return HistorySnapshot(entries: entries, revision: revision, policy: currentPolicy, pinboards: pinboards) }
+        return try commit(entries, boards: next)
+    }
+
     func pin(_ id: UUID, to boardID: UUID, before: UUID? = nil, remove: Bool = false) throws -> HistorySnapshot {
         guard let boardIndex = pinboards.firstIndex(where: { $0.id == boardID && $0.rule == nil }),
               let entryIndex = entries.firstIndex(where: { $0.id == id }) else { throw HistoryFailure.invalidArchive }
