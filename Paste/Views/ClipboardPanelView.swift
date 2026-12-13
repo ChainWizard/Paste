@@ -69,7 +69,7 @@ struct ClipboardPanelView: View {
         return ZStack {
             HStack(spacing: searching ? 10 : 12) {
                 Button(action: focusSearch) { Image(systemName: "magnifyingglass").font(.system(size: 15)) }
-                    .help(L("搜索 · ⌘F")).accessibilityLabel(L("搜索"))
+                    .help(state.isPanelShortcutEnabled(.search) ? "\(L("搜索")) · \(state.panelShortcut(for: .search).display)" : L("搜索")).accessibilityLabel(L("搜索"))
                     .foregroundStyle(hasFilters ? Color.accentColor : .primary)
                     .frame(width: searching ? 0 : 22).opacity(searching ? 0 : 1).clipped().accessibilityHidden(searching)
                 SearchField(text: $state.query, onReady: searchReady, onFocusChange: { state.searchFocused = $0 })
@@ -117,8 +117,8 @@ struct ClipboardPanelView: View {
                             .background(HiddenNativeScrollIndicators().frame(width: 0, height: 0).accessibilityHidden(true))
                         }.frame(width: boardStripWidth(containerWidth: width), height: 30)
                         .onPreferenceChange(BoardStripWidthPreference.self) { boardContentWidth = $0 }
-                        .onChange(of: boardContentWidth) { _, _ in proxy.scrollTo(selectedBoardAnchor) }
-                        .onChange(of: selectedBoardAnchor) { _, id in proxy.scrollTo(id) }
+                        .onChange(of: boardContentWidth) { _, _ in proxy.scrollTo(selectedBoardAnchor, anchor: selectedBoardAnchor == "history" ? .leading : nil) }
+                        .onChange(of: selectedBoardAnchor) { _, id in proxy.scrollTo(id, anchor: id == "history" ? .leading : nil) }
                     }
                 }
                 if let board = state.boardEditor {
@@ -128,7 +128,7 @@ struct ClipboardPanelView: View {
                 if !searching {
                     Button { state.beginBoardCreation() } label: { Image(systemName: "plus").font(.system(size: 15, weight: .light)) }
                         .frame(width: 22, height: 28)
-                        .help(L("新建分类板 · ⇧⌘N"))
+                        .help(state.isPanelShortcutEnabled(.newBoard) ? "\(L("新建分类板")) · \(state.panelShortcut(for: .newBoard).display)" : L("新建分类板"))
                         .contextMenu { Button(L("新建智能分类板…")) { state.beginSmartBoardCreation() } }
                 }
             }

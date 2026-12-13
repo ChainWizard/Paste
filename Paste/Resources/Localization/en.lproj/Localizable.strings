@@ -426,3 +426,11 @@
 "显示命令标签页" = "Show Commands tab";
 "命令保留天数" = "Command retention";
 "命令独立保留：%@（可在高级存储设置中调整）" = "Command retention: %@ (adjust in Advanced Storage Settings)";
+"收藏 / 移出收藏" = "Save / Remove Favorite";
+"复制并收起" = "Copy and Close";
+"删除所选记录" = "Delete Selected";
+"新建分类板" = "New Pinboard";
+"选择 / 预览" = "Select / Preview";
+"粘贴 / 关闭" = "Paste / Close";
+"已保存到收藏，不会随时间自动清理。" = "Saved to Favorites; won't auto-expire.";
+"已移出收藏。" = "Removed from Favorites.";

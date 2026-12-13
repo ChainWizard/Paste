@@ -163,13 +163,22 @@ struct SettingsView: View {
                 if let error = state.shortcutError { Text(error).font(.footnote).foregroundStyle(.orange) }
             }
             SettingsGroup {
-                PreferenceRow(title: L("显示下一个 Pinboard")) {
-                    ShortcutRecorder(shortcut: state.nextBoardShortcut, onRecording: state.setShortcutRecording, onChange: { state.setBoardShortcut($0, forward: true) }, enabled: state.nextBoardShortcutEnabled, onClear: { state.clearBoardShortcut(forward: true) }).frame(width: 120, height: 24)
-                }
+                panelShortcutRow(L("显示下一个 Pinboard"), action: .nextBoard)
                 Divider()
-                PreferenceRow(title: L("显示上一个 Pinboard")) {
-                    ShortcutRecorder(shortcut: state.previousBoardShortcut, onRecording: state.setShortcutRecording, onChange: { state.setBoardShortcut($0, forward: false) }, enabled: state.previousBoardShortcutEnabled, onClear: { state.clearBoardShortcut(forward: false) }).frame(width: 120, height: 24)
-                }
+                panelShortcutRow(L("显示上一个 Pinboard"), action: .previousBoard)
+            }
+            SettingsGroup {
+                panelShortcutRow(L("收藏 / 移出收藏"), action: .favorite)
+                Divider()
+                panelShortcutRow(L("搜索"), action: .search)
+                Divider()
+                panelShortcutRow(L("复制并收起"), action: .copy)
+                Divider()
+                panelShortcutRow(L("删除所选记录"), action: .delete)
+                Divider()
+                panelShortcutRow(L("新文本项"), action: .newText)
+                Divider()
+                panelShortcutRow(L("新建分类板"), action: .newBoard)
             }
             SettingsGroup {
                 PreferenceRow(title: L("快速复制")) {
@@ -186,12 +195,20 @@ struct SettingsView: View {
             HStack { Spacer(); Button(L("将快捷方式重置为默认…")) { resetShortcuts = true } }
             DisclosureGroup(L("更多面板操作")) {
                 VStack(spacing: 12) {
-                    shortcutRow(L("选择 / 复制并收起"), "← → / ⌘C")
-                    shortcutRow(L("删除 / 预览"), "⌘⌫ / Space")
-                    shortcutRow(L("搜索 / 关闭"), "⌘F / Esc")
-                    shortcutRow(L("新文本 / 新分类板"), "⌘N / ⇧⌘N")
+                    shortcutRow(L("选择 / 预览"), "← → / Space")
+                    shortcutRow(L("粘贴 / 关闭"), "Return / Esc")
                 }.padding(.top, 12)
             }
+        }
+    }
+    private func panelShortcutRow(_ title: String, action: PanelShortcutAction) -> some View {
+        PreferenceRow(title: title) {
+            ShortcutRecorder(shortcut: state.panelShortcut(for: action),
+                             onRecording: state.setShortcutRecording,
+                             onChange: { state.setPanelShortcut($0, for: action) },
+                             enabled: state.isPanelShortcutEnabled(action),
+                             onClear: { state.clearPanelShortcut(action) })
+                .frame(width: 120, height: 24)
         }
     }
     private func shortcutRow(_ title: String, _ keys: String) -> some View {

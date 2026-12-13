@@ -47,4 +47,17 @@ import Testing
         catch HotKeyFailure.systemConflict {} catch { Issue.record(error) }
         #expect(manager.current == nil)
     }
+    @Test func panelShortcutDefaultsAreValidAndUnique() {
+        let defaults = PanelShortcutAction.allCases.map(\.defaultShortcut)
+        let allValid = defaults.allSatisfy(\.isValid)
+        #expect(allValid)
+        #expect(Set(defaults.map { "\($0.keyCode)-\($0.modifiers)" }).count == defaults.count)
+        #expect(!defaults.contains(.standard))
+        #expect(KeyboardShortcut.favorite.display == "⌘S")
+        #expect(KeyboardShortcut.search.display == "⌘F")
+        let saveEvent = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0, windowNumber: 0, context: nil, characters: "s", charactersIgnoringModifiers: "s", isARepeat: false, keyCode: 1)!
+        #expect(KeyboardShortcut.favorite.matches(saveEvent))
+        let forwardDelete = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0, windowNumber: 0, context: nil, characters: "\u{F728}", charactersIgnoringModifiers: "\u{F728}", isARepeat: false, keyCode: 117)!
+        #expect(KeyboardShortcut.from(forwardDelete).display == "⌘⌦")
+    }
 }

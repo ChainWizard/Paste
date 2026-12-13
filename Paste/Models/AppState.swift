@@ -19,8 +19,10 @@ final class AppState: ObservableObject {
     @Published private(set) var pauseUntil: Date? { didSet { defaults.set(pauseUntil, forKey: "pauseUntil") } }
     private var pauseTimer: Timer?
     @Published private(set) var shortcutEnabled: Bool
-    @Published private(set) var nextBoardShortcutEnabled: Bool
-    @Published private(set) var previousBoardShortcutEnabled: Bool
+    @Published private(set) var panelShortcuts: [PanelShortcutAction: KeyboardShortcut]
+    @Published private(set) var panelShortcutsEnabled: [PanelShortcutAction: Bool]
+    var nextBoardShortcutEnabled: Bool { isPanelShortcutEnabled(.nextBoard) }
+    var previousBoardShortcutEnabled: Bool { isPanelShortcutEnabled(.previousBoard) }
     @Published var settingsSection = "general"
     @Published var linkPreviewsEnabled: Bool { didSet { defaults.set(linkPreviewsEnabled, forKey: "linkPreviewsEnabled") } }
     var canFetchLinkPreviews: Bool { linkPreviewsEnabled && allowsSystemChanges }
@@ -30,8 +32,8 @@ final class AppState: ObservableObject {
     @Published var ignoreTransient: Bool { didSet { defaults.set(ignoreTransient, forKey: "ignoreTransient"); monitor?.ignoreTransient = ignoreTransient } }
     @Published var quickPasteModifier: PasteModifier { didSet { defaults.set(quickPasteModifier.rawValue, forKey: "quickPasteModifier") } }
     @Published var plainTextModifier: PasteModifier { didSet { defaults.set(plainTextModifier.rawValue, forKey: "plainTextModifier") } }
-    @Published private(set) var nextBoardShortcut: KeyboardShortcut
-    @Published private(set) var previousBoardShortcut: KeyboardShortcut
+    var nextBoardShortcut: KeyboardShortcut { panelShortcut(for: .nextBoard) }
+    var previousBoardShortcut: KeyboardShortcut { panelShortcut(for: .previousBoard) }
     @Published var searchExpanded = false
     @Published var searchFocused = false
     @Published var showQuickNumbers = false
@@ -129,8 +131,12 @@ final class AppState: ObservableObject {
         showCommands = defaults.object(forKey: "showCommands") as? Bool ?? true
         self.observesClipboard = observesClipboard
         shortcutEnabled = defaults.object(forKey: "shortcutEnabled") as? Bool ?? true
-        nextBoardShortcutEnabled = defaults.object(forKey: "nextBoardShortcutEnabled") as? Bool ?? true
-        previousBoardShortcutEnabled = defaults.object(forKey: "previousBoardShortcutEnabled") as? Bool ?? true
+        panelShortcuts = Dictionary(uniqueKeysWithValues: PanelShortcutAction.allCases.map {
+            ($0, Self.savedShortcut(defaults, key: $0.shortcutKey, fallback: $0.defaultShortcut))
+        })
+        panelShortcutsEnabled = Dictionary(uniqueKeysWithValues: PanelShortcutAction.allCases.map {
+            ($0, defaults.object(forKey: $0.enabledKey) as? Bool ?? true)
+        })
         linkPreviewsEnabled = defaults.bool(forKey: "linkPreviewsEnabled")
         soundEffects = defaults.object(forKey: "soundEffects") as? Bool ?? false
         alwaysPlainText = defaults.object(forKey: "alwaysPlainText") as? Bool ?? false
@@ -138,8 +144,6 @@ final class AppState: ObservableObject {
         ignoreTransient = defaults.object(forKey: "ignoreTransient") as? Bool ?? true
         quickPasteModifier = PasteModifier(rawValue: defaults.string(forKey: "quickPasteModifier") ?? "") ?? .command
         plainTextModifier = PasteModifier(rawValue: defaults.string(forKey: "plainTextModifier") ?? "") ?? .shift
-        nextBoardShortcut = Self.savedShortcut(defaults, key: "nextBoardShortcut", fallback: .nextBoard)
-        previousBoardShortcut = Self.savedShortcut(defaults, key: "previousBoardShortcut", fallback: .previousBoard)
         pauseUntil = defaults.object(forKey: "pauseUntil") as? Date
         copyOnly = defaults.bool(forKey: "copyOnly")
         isPaused = defaults.bool(forKey: "capturePaused")
@@ -163,29 +167,58 @@ final class AppState: ObservableObject {
         guard let data = defaults.data(forKey: key), let value = try? JSONDecoder().decode(KeyboardShortcut.self, from: data), value.isValid else { return fallback }
         return value
     }
-    func setBoardShortcut(_ value: KeyboardShortcut, forward: Bool) {
-        guard value.isValid, value != shortcut, value != (forward ? previousBoardShortcut : nextBoardShortcut) else {
+    func panelShortcut(for action: PanelShortcutAction) -> KeyboardShortcut {
+        panelShortcuts[action] ?? action.defaultShortcut
+    }
+    func isPanelShortcutEnabled(_ action: PanelShortcutAction) -> Bool {
+        panelShortcutsEnabled[action] ?? true
+    }
+    func matchesPanelShortcut(_ action: PanelShortcutAction, event: NSEvent) -> Bool {
+        guard isPanelShortcutEnabled(action) else { return false }
+        let assigned = panelShortcut(for: action)
+        if assigned.matches(event) { return true }
+        // Forward Delete (keyCode 117) also triggers a Backspace (keyCode 51) delete shortcut.
+        if action == .delete && assigned.keyCode == 51 {
+            let candidate = KeyboardShortcut.from(event)
+            return candidate.keyCode == 117 && candidate.modifiers == assigned.modifiers
+        }
+        return false
+    }
+    func setPanelShortcut(_ value: KeyboardShortcut, for action: PanelShortcutAction) {
+        let conflictsGlobal = shortcutEnabled && value == shortcut
+        let conflictsPanel = PanelShortcutAction.allCases.contains { other in
+            other != action && isPanelShortcutEnabled(other) && panelShortcut(for: other) == value
+        }
+        guard value.isValid, !conflictsGlobal, !conflictsPanel else {
             settingsMessage = L("这个快捷键无效或已被占用。"); return
         }
-        if forward { nextBoardShortcut = value; nextBoardShortcutEnabled = true }
-        else { previousBoardShortcut = value; previousBoardShortcutEnabled = true }
-        defaults.set(true, forKey: forward ? "nextBoardShortcutEnabled" : "previousBoardShortcutEnabled")
-        defaults.set(try? JSONEncoder().encode(value), forKey: forward ? "nextBoardShortcut" : "previousBoardShortcut")
+        panelShortcuts[action] = value
+        panelShortcutsEnabled[action] = true
+        defaults.set(true, forKey: action.enabledKey)
+        defaults.set(try? JSONEncoder().encode(value), forKey: action.shortcutKey)
         settingsMessage = nil
+    }
+    func clearPanelShortcut(_ action: PanelShortcutAction) {
+        panelShortcutsEnabled[action] = false
+        defaults.set(false, forKey: action.enabledKey)
+    }
+    func setBoardShortcut(_ value: KeyboardShortcut, forward: Bool) {
+        setPanelShortcut(value, for: forward ? .nextBoard : .previousBoard)
     }
     func clearShortcut() {
         globalHotKey?.suspend(); shortcutRegistered = false; shortcutEnabled = false; shortcutError = nil
         defaults.set(false, forKey: "shortcutEnabled")
     }
     func clearBoardShortcut(forward: Bool) {
-        if forward { nextBoardShortcutEnabled = false } else { previousBoardShortcutEnabled = false }
-        defaults.set(false, forKey: forward ? "nextBoardShortcutEnabled" : "previousBoardShortcutEnabled")
+        clearPanelShortcut(forward ? .nextBoard : .previousBoard)
     }
     func resetPanelShortcuts() {
-        nextBoardShortcutEnabled = true; previousBoardShortcutEnabled = true
-        defaults.removeObject(forKey: "nextBoardShortcutEnabled"); defaults.removeObject(forKey: "previousBoardShortcutEnabled")
-        nextBoardShortcut = .nextBoard; previousBoardShortcut = .previousBoard
-        defaults.removeObject(forKey: "nextBoardShortcut"); defaults.removeObject(forKey: "previousBoardShortcut")
+        for action in PanelShortcutAction.allCases {
+            panelShortcuts[action] = action.defaultShortcut
+            panelShortcutsEnabled[action] = true
+            defaults.removeObject(forKey: action.shortcutKey)
+            defaults.removeObject(forKey: action.enabledKey)
+        }
         quickPasteModifier = .command; plainTextModifier = .shift
         setShortcut(.standard)
     }
@@ -458,8 +491,13 @@ final class AppState: ObservableObject {
         submit({ [repository] in try await repository.rename(entry.id, title: title) }, onSuccess: { [weak self] in self?.renameEntry = nil })
     }
 
-    func toggleFavorite(_ entry: ClipboardEntry) {
-        submit { [repository] in try await repository.toggleFavorite(entry.id) }
+    func toggleFavorite(_ entry: ClipboardEntry, feedback: Bool = false) {
+        let willFavorite = !entry.isFavorite
+        submit({ [repository] in try await repository.toggleFavorite(entry.id) }, onSuccess: { [weak self] in
+            guard feedback, let self else { return }
+            self.playFeedback()
+            self.message = willFavorite ? L("已保存到收藏，不会随时间自动清理。") : L("已移出收藏。")
+        })
     }
     func remove(_ entry: ClipboardEntry) {
         guard removingIDs.insert(entry.id).inserted else { return }

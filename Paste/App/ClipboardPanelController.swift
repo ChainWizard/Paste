@@ -408,11 +408,17 @@ final class ClipboardPanelController: NSObject, NSWindowDelegate {
         let quickFlags = state.quickPasteModifier.flags
         let plainFlags = state.plainTextModifier.flags
         let quickPaste = quickIndex != nil && (modifiers == quickFlags || modifiers == quickFlags.union(plainFlags))
-        let nextBoardCommand = state.nextBoardShortcutEnabled && state.nextBoardShortcut.matches(event)
-        let boardCommand = nextBoardCommand || (state.previousBoardShortcutEnabled && state.previousBoardShortcut.matches(event))
+        let nextBoardCommand = state.matchesPanelShortcut(.nextBoard, event: event)
+        let previousBoardCommand = state.matchesPanelShortcut(.previousBoard, event: event)
+        let boardCommand = nextBoardCommand || previousBoardCommand
+        let favoriteCommand = state.matchesPanelShortcut(.favorite, event: event)
+        let searchCommand = state.matchesPanelShortcut(.search, event: event)
+        let copyCommand = state.matchesPanelShortcut(.copy, event: event)
+        let deleteCommand = state.matchesPanelShortcut(.delete, event: event)
+        let newTextCommand = state.matchesPanelShortcut(.newText, event: event)
+        let newBoardCommand = state.matchesPanelShortcut(.newBoard, event: event)
         let plainReturn = modifiers == plainFlags && [36, 76].contains(event.keyCode)
-        let cardCommand = quickPaste || boardCommand || (modifiers == .command &&
-            (event.charactersIgnoringModifiers == "c" || [51, 117].contains(event.keyCode)))
+        let cardCommand = quickPaste || boardCommand || favoriteCommand || copyCommand || deleteCommand
         let cardNavigation = plainReturn || (modifiers.isEmpty && [123, 124, 125, 126, 36, 76, 53].contains(event.keyCode))
         if editing, cardCommand || cardNavigation {
             guard panel.makeFirstResponder(panel.contentView) else { return true }
@@ -431,31 +437,37 @@ final class ClipboardPanelController: NSObject, NSWindowDelegate {
             state.cycleScope(by: nextBoardCommand ? 1 : -1)
             return true
         }
-        if flags.contains(.command) {
-            if event.charactersIgnoringModifiers == "n", modifiers == .command || modifiers == [.command, .shift] {
-                if modifiers.contains(.shift) { state.beginBoardCreation() }
-                else { state.textEditor = TextEditRequest() }
-                return true
-            }
-            if !editing, [51, 117].contains(event.keyCode),
-               flags.intersection([.command, .shift, .control, .option]) == .command {
-                if !event.isARepeat, !state.isSearching, !state.isCopying, let entry = state.selectedEntry {
-                    state.remove(entry)
-                }
-                return true
-            }
-            if modifiers == .command, event.charactersIgnoringModifiers?.lowercased() == "f" {
-                if !event.isARepeat { toggleSearch() }
-                return true
-            }
-            if !editing, event.charactersIgnoringModifiers == "c", !state.isSearching,
-               flags.intersection([.command, .shift, .control, .option]) == .command,
-               let entry = state.selectedEntry {
-                copyAndHide(entry)
-                return true
-            }
-            return false
+        if searchCommand {
+            if !event.isARepeat { toggleSearch() }
+            return true
         }
+        if newBoardCommand {
+            if !event.isARepeat { state.beginBoardCreation() }
+            return true
+        }
+        if newTextCommand {
+            if !event.isARepeat { state.textEditor = TextEditRequest() }
+            return true
+        }
+        if favoriteCommand {
+            if !event.isARepeat, !state.isSearching, !state.isCopying, let entry = state.selectedEntry {
+                state.toggleFavorite(entry, feedback: true)
+            }
+            return true
+        }
+        if deleteCommand {
+            if !event.isARepeat, !state.isSearching, !state.isCopying, let entry = state.selectedEntry {
+                state.remove(entry)
+            }
+            return true
+        }
+        if copyCommand {
+            if !state.isSearching, let entry = state.selectedEntry {
+                copyAndHide(entry)
+            }
+            return true
+        }
+        if flags.contains(.command) { return false }
         if (flags.contains(.control) || flags.contains(.option)) && !plainReturn { return false }
         switch event.keyCode {
         case 53: hide(); return true

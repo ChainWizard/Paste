@@ -296,7 +296,7 @@ enum NativeUITest {
         failures += try await checkRecognition(output: output)
         failures += try await NativeSettingsTest.run()
         failures += try await checkPanelInteractions(output: output)
-        let report: [String: Any] = ["passed": failures.isEmpty, "failures": failures, "fixtureOnly": true, "checks": 144, "language": L10n.language, "rightToLeft": L10n.isRTL, "screens": NSScreen.screens.count, "accessibilityGranted": state.accessibilityGranted]
+        let report: [String: Any] = ["passed": failures.isEmpty, "failures": failures, "fixtureOnly": true, "checks": 153, "language": L10n.language, "rightToLeft": L10n.isRTL, "screens": NSScreen.screens.count, "accessibilityGranted": state.accessibilityGranted]
         let data = try JSONSerialization.data(withJSONObject: report, options: [.prettyPrinted, .sortedKeys])
         try data.write(to: output.appendingPathComponent("verification.json"))
         print(String(data: data, encoding: .utf8)!)
@@ -639,6 +639,36 @@ enum NativeUITest {
             expect(controller.handleKey(arrow) && state.selectedID == expected && controller.panel.firstResponder === controller.panel.contentView && state.query == "测试", "arrow \(code) leaves search and selects a card without clearing query")
         }
         state.selectedID = state.entries.first(where: { $0.kind == .text })?.id
+        if let favoriteTargetID = state.selectedID {
+            func saveEvent(modifiers: NSEvent.ModifierFlags = .command, repeatKey: Bool = false) -> NSEvent {
+                NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: 0, windowNumber: controller.panel.windowNumber, context: nil, characters: "s", charactersIgnoringModifiers: "s", isARepeat: repeatKey, keyCode: 1)!
+            }
+            func waitForSearch() async throws {
+                await state.waitForPendingOperations()
+                for _ in 0..<100 { if !state.isSearching { break }; try await Task.sleep(for: .milliseconds(10)) }
+            }
+            let favoriteHandled = controller.handleKey(saveEvent())
+            try await waitForSearch()
+            let savedEntry = state.entries.first { $0.id == favoriteTargetID }
+            expect(favoriteHandled && savedEntry?.isFavorite == true && savedEntry?.isProtected == true && controller.panel.isVisible && state.message == L("已保存到收藏，不会随时间自动清理。"), "command S saves selected card to protected favorites with feedback")
+            let repeatHandled = controller.handleKey(saveEvent(repeatKey: true))
+            try await waitForSearch()
+            expect(repeatHandled && state.entries.first(where: { $0.id == favoriteTargetID })?.isFavorite == true, "held command S does not immediately undo favorite")
+            controller.focusSearch()
+            let searchUnfavoriteHandled = controller.handleKey(saveEvent())
+            try await waitForSearch()
+            expect(searchUnfavoriteHandled && state.entries.first(where: { $0.id == favoriteTargetID })?.isFavorite == false && controller.panel.firstResponder === controller.panel.contentView && state.query == "测试", "command S from search focus toggles favorite without clearing query")
+            state.setPanelShortcut(KeyboardShortcut(keyCode: 1, modifiers: 4096, keyLabel: "S"), for: .favorite)
+            let controlS = saveEvent(modifiers: .control)
+            let customFavoriteHandled = controller.handleKey(controlS)
+            try await waitForSearch()
+            expect(customFavoriteHandled && state.entries.first(where: { $0.id == favoriteTargetID })?.isFavorite == true, "custom control S favorite shortcut works in panel")
+            state.clearPanelShortcut(.favorite)
+            expect(!controller.handleKey(controlS) && state.entries.first(where: { $0.id == favoriteTargetID })?.isFavorite == true, "cleared favorite shortcut does not trigger")
+            state.setPanelShortcut(.favorite, for: .favorite)
+            _ = controller.handleKey(saveEvent())
+            try await waitForSearch()
+        }
         controller.focusSearch()
         let searchCopyHandled = controller.handleKey(copy)
         for _ in 0..<200 { if !state.isCopying { break }; try await Task.sleep(for: .milliseconds(10)) }
