@@ -3,263 +3,96 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Paste — 原生 macOS 剪贴板管理工具</title>
-  <meta name="description" content="一种更好的复制和粘贴方式。专为 macOS 打造的本地优先剪贴板管理工具，原生 SwiftUI 与 AppKit 实现。">
-  <link rel="icon" type="image/svg+xml" href="./favicon.svg">
-  <link rel="stylesheet" href="./styles.css">
+  <title>Paste — Mac 剪贴板管理工具</title>
+  <meta name="description" content="一键找回复制过的文字、图片、链接和命令。下载 Paste，原生 macOS 剪贴板管理工具。">
+  <link rel="icon" href="favicon.svg">
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="downloads/release.js"></script>
+  <script defer src="app.js"></script>
 </head>
 <body>
-  <header class="topbar">
-    <div class="wrap topbar-inner">
-      <a class="brand" href="#top">
-        <img src="./favicon.svg" alt="Paste">
-        <span>Paste</span>
-      </a>
-      <nav class="nav" aria-label="Primary">
-        <a href="#overview" data-i18n="nav.overview">概览</a>
-        <a href="#commands" data-i18n="nav.commands">命令与识别</a>
-        <a href="#shortcuts" data-i18n="nav.shortcuts">快捷键</a>
-        <a href="#privacy" data-i18n="nav.privacy">隐私</a>
-        <a href="#download" data-i18n="nav.download">获取</a>
-      </nav>
-      <div class="topbar-actions">
-        <button id="langToggle" class="quiet-btn" type="button">EN</button>
-        <button id="themeToggle" class="quiet-btn" type="button" data-i18n="nav.themeDark">深色</button>
-        <a class="nav-cta" href="https://github.com/ChainWizard/Paste" target="_blank" rel="noopener">GitHub</a>
+  <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="apple" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M17.05 12.54c.03 3.3 2.88 4.4 2.91 4.42-.03.08-.46 1.56-1.51 3.09-.91 1.32-1.85 2.63-3.34 2.66-1.46.03-1.94-.86-3.61-.86-1.67 0-2.2.83-3.58.89-1.44.05-2.54-1.43-3.45-2.74C2.6 17.3 1.17 12.4 3.09 9.08A5.37 5.37 0 0 1 7.64 6.3c1.42-.03 2.77.95 3.64.95.87 0 2.5-1.17 4.21-1 1.44.06 2.75.58 3.74 2.03-.09.06-2.23 1.31-2.18 4.26zM14.32 4.48c.76-.93 1.27-2.21 1.13-3.48-1.1.05-2.43.73-3.22 1.65-.71.82-1.34 2.14-1.17 3.39 1.23.09 2.48-.63 3.26-1.56z"/></symbol>
+    <symbol id="down" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></symbol>
+    <symbol id="moon" viewBox="0 0 24 24"><path d="M21 13a9 9 0 1 1-10-10A8 8 0 0 0 21 13Z"/></symbol>
+    <symbol id="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></symbol>
+    <symbol id="history" viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 2 7M3 5v6h6m3-4v6l3 2"/></symbol>
+    <symbol id="terminal" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="m6 9 3 3-3 3m6 0h5"/></symbol>
+    <symbol id="star" viewBox="0 0 24 24"><path d="m12 2 3 6.4 7 1-5 5 .95 7L12 18l-6 3.4 1-7-5-5 7-1Z"/></symbol>
+    <symbol id="search" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></symbol>
+    <symbol id="copy" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="3"/><path d="M15 5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2"/></symbol>
+  </svg>
+  <main>
+    <section class="hero" id="home">
+      <header class="wrap">
+        <a href="#home" class="brand"><img src="favicon.svg" alt="">Paste</a>
+        <nav>
+          <a href="#features" data-en="Features">功能</a>
+          <a href="#shortcuts" data-en="Shortcuts">快捷键</a>
+          <a href="#install" data-en="Installation">安装指南</a>
+          <a href="https://github.com/ChainWizard/Paste" target="_blank" rel="noopener">GitHub ↗</a>
+        </nav>
+        <div class="tools">
+          <button id="lang" aria-label="Switch to English">EN</button>
+          <button id="theme" aria-label="切换外观"><svg><use href="#moon"/></svg></button>
+          <a class="small get" href="#install"><svg><use href="#down"/></svg><span data-en="Download">下载</span></a>
+        </div>
+      </header>
+      <div class="intro">
+        <h1><span data-en="Copy once.">复制过的，</span><em data-en="Find it again.">随时找回。</em></h1>
+        <p data-en="A native Mac clipboard for text, images, links, and commands.">为 Mac 打造的原生剪贴板，留住每一次复制的文字、图片、链接和命令。</p>
+        <a class="primary get" href="#install"><svg><use href="#apple"/></svg><span data-en="Download for macOS">下载 macOS 版</span></a>
+        <div class="meta"></div>
       </div>
-    </div>
-  </header>
-
-  <main id="top">
-    <!-- Hero -->
-    <section class="hero">
-      <div class="wrap">
-        <img class="hero-icon" src="./favicon.svg" alt="Paste 应用图标">
-        <h1 data-i18n="hero.title">一种更好的复制和粘贴方式。</h1>
-        <p class="hero-lead" data-i18n="hero.lead">
-          专为 macOS 打造的剪贴板历史工具。留住你复制过的文本、链接、图片、文件和常用命令，随时找回，直接回到手头的工作。
-        </p>
-        <div class="hero-actions">
-          <a class="btn-blue" href="#download" data-i18n="hero.cta">获取 macOS 版</a>
-          <a class="text-link" href="https://github.com/ChainWizard/Paste" target="_blank" rel="noopener">
-            <span data-i18n="hero.source">浏览源码</span>
-            <span aria-hidden="true">›</span>
-          </a>
-        </div>
-        <p class="hero-footnote" data-i18n="hero.meta">
-          macOS 14 及以上 · Apple Silicon 与 Intel 通用 · 原生 Swift / SwiftUI / AppKit · 零第三方依赖
-        </p>
-
-        <div class="product-stage">
-          <div class="stage-frame" id="heroStageFrame">
-            <img id="heroShot" src="./assets/panel-light.png" alt="Paste 底部剪贴板面板截图">
+      <div class="demo wrap" id="demo">
+        <div class="bar">
+          <button id="searchButton" aria-label="搜索示例"><svg><use href="#search"/></svg></button>
+          <input id="query" type="search" hidden placeholder="搜索示例">
+          <div id="tabs">
+            <button data-tab="all" aria-pressed="true"><svg><use href="#history"/></svg><span data-en="Clipboard">剪贴板</span></button>
+            <button data-tab="cmd"><svg><use href="#terminal"/></svg><span data-en="Commands">命令</span></button>
+            <button data-tab="fav"><svg><use href="#star"/></svg><span data-en="Favorites">收藏</span></button>
           </div>
-          <div class="stage-controls">
-            <div class="segmented" id="heroSwitch" role="tablist" aria-label="Panel Views">
-              <button type="button" class="active" data-shot="light" data-i18n="shot.light">剪贴板面板</button>
-              <button type="button" data-shot="search" data-i18n="shot.search">展开搜索</button>
-              <button type="button" data-shot="commands" data-i18n="shot.commands">命令标签页</button>
-              <button type="button" data-shot="dark" data-i18n="shot.dark">深色外观</button>
-            </div>
-            <p class="stage-caption" id="heroCaption" data-i18n="shot.lightCap">
-              以上均为 Paste.app 原生实拍界面。全宽通透面板贴靠屏幕边缘，支持底部或顶部位置，以及鼠标滚轮横向浏览。
-            </p>
-          </div>
+          <div class="keys" aria-label="Command Shift V"><kbd>⌘</kbd><kbd>⇧</kbd><kbd>V</kbd></div>
         </div>
+        <div class="cards" aria-live="polite"></div>
+      </div>
+      <div class="hint" data-en="Try the tabs or select a sample card to preview it">点击标签切换分类，选择卡片预览示例</div>
+    </section>
+    <section id="features" class="wrap section">
+      <h2 data-en="A shortcut back to your work.">少翻几个窗口。</h2>
+      <div class="features">
+        <article><svg><use href="#search"/></svg><h3 data-en="Find it by app">按来源找回</h3><p data-en="Remember the browser, but forgot the URL? Filter by app, date, or type, then press Space to preview.">忘了网址，只记得从 Safari 复制过？按来源、日期和类型筛选，按空格就能预览。</p></article>
+        <article><svg><use href="#terminal"/></svg><h3 data-en="Keep useful commands">常用命令，自动归类</h3><p data-en="Git, Go, Rust, and Docker commands get syntax highlighting and a separate 365-day default history.">Git、Go、Rust 和 Docker 命令自动高亮，默认独立保留 365 天。复制时依然是原文。</p></article>
+        <article><svg><use href="#star"/></svg><h3 data-en="Organize by project">按项目收纳</h3><p data-en="Pin snippets to a project or let a Smart Pinboard collect links from the same domain.">把常用片段固定到项目分类板，或让智能分类板自动收集同一网站的链接。</p></article>
       </div>
     </section>
-
-    <!-- Overview: 4 types & native feel -->
-    <section class="band band-alt" id="overview">
-      <div class="wrap">
-        <div class="section-header centered">
-          <h2 data-i18n="overview.title">一眼认出你要找的那一条。</h2>
-          <p data-i18n="overview.lead">
-            每张卡片按来源应用与内容类型清楚排版：文本保留原有富文本样式，图片铺满棋盘格并标注尺寸，链接突出域名，文件保留真实系统图标而不复制原文件。
-          </p>
-        </div>
-
-        <div class="mac-window">
-          <img src="./assets/panel-search.png" alt="Paste 展开搜索与四类剪贴板卡片">
-        </div>
-
-        <div class="notes-grid">
-          <div class="note-item">
-            <h3 data-i18n="ov.n1Title">原生材质与流畅动效</h3>
-            <p data-i18n="ov.n1Desc">在 macOS 26 上直接使用 AppKit 原生 Liquid Glass，旧版系统回退原生模糊材质；尊重系统“减少动态效果”与“减少透明度”偏好。</p>
-          </div>
-          <div class="note-item">
-            <h3 data-i18n="ov.n2Title">组合搜索，不打断浏览</h3>
-            <p data-i18n="ov.n2Desc">后台索引支持中英文多关键词，并与类型、来源应用、今天/昨天/本周及只看收藏组合筛选；面板打开时新复制的内容不会把你正在看的卡片推走。</p>
-          </div>
-          <div class="note-item">
-            <h3 data-i18n="ov.n3Title">分类板与智能规则</h3>
-            <p data-i18n="ov.n3Desc">手动分类板支持工具栏内联命名、选色和拖放排序；智能分类板则按文本、图片、色值、代码、JSON 或网站域名自动动态汇总。</p>
-          </div>
-        </div>
-      </div>
+    <section id="shortcuts" class="wrap section split">
+      <div><h2 data-en="Stay on the keyboard.">双手留在键盘上。</h2><p data-en="Customize these shortcuts in Paste settings.">在「设置 → 键盘快捷键」中自定义常用操作。</p></div>
+      <dl>
+        <dt data-en="Open your clipboard">唤起剪贴板</dt><dd>⌘ ⇧ V</dd>
+        <dt data-en="Search history">搜索历史</dt><dd>⌘ F</dd>
+        <dt data-en="Toggle favorite">收藏或取消收藏</dt><dd>⌘ S</dd>
+        <dt data-en="Paste as plain text">粘贴为纯文本</dt><dd>⇧ Return</dd>
+      </dl>
     </section>
-
-    <!-- Commands & Local Content Recognition -->
-    <section class="band" id="commands">
-      <div class="wrap split">
-        <div class="copy-col">
-          <h2 data-i18n="cmd.title">常用命令和代码，值得被认真对待。</h2>
-          <p data-i18n="cmd.p1">
-            「剪贴板」旁内置独立的「命令」标签页，在本机自动识别 Git、Go、Rust、Docker、Kubernetes 与服务器运维命令及脚本，并在卡片和预览中提供等宽语法高亮。
-          </p>
-          <p data-i18n="cmd.p2">
-            命令默认独立保留 365 天（可按需改为永久），不会随普通 30 天历史一起被清掉；色值、JSON 和代码同样在本地识别，提供格式预览与显式转换，但默认复制始终原封不动。
-          </p>
-          <ul class="clean-list">
-            <li>
-              <span class="label" data-i18n="cmd.l1">命令独立保留期限</span>
-              <span class="meta" data-i18n="cmd.m1">默认 365 天，可设为永久</span>
-            </li>
-            <li>
-              <span class="label" data-i18n="cmd.l2">本地内容识别</span>
-              <span class="meta" data-i18n="cmd.m2">Shell 命令 · 色值 · JSON · 代码 · 域名</span>
-            </li>
-            <li>
-              <span class="label" data-i18n="cmd.l3">默认复制策略</span>
-              <span class="meta" data-i18n="cmd.m3">保持原文，不执行代码或命令</span>
-            </li>
-          </ul>
-        </div>
-
-        <div class="viewer-stack">
-          <div class="mac-window" style="width:100%">
-            <img id="previewShot" src="./assets/preview-command.png" alt="Paste 内容预览窗口">
-          </div>
-          <div class="segmented" id="previewSwitch" role="tablist" aria-label="Preview Modes">
-            <button type="button" class="active" data-preview="command" data-i18n="pv.cmd">Shell 命令</button>
-            <button type="button" data-preview="json" data-i18n="pv.json">JSON 格式化</button>
-            <button type="button" data-preview="color" data-i18n="pv.color">色值转换</button>
-          </div>
-        </div>
+    <section id="install" class="wrap section split">
+      <div><h2 data-en="Get Paste for Mac">安装 Paste</h2>
+        <a href="#install" class="primary get"><svg><use href="#apple"/></svg><span data-en="Download for macOS">下载 macOS 版</span></a>
+        <div class="meta"></div>
       </div>
-    </section>
-
-    <!-- Keyboard Shortcuts -->
-    <section class="band band-alt" id="shortcuts">
-      <div class="wrap split reverse">
-        <div class="mac-window">
-          <img src="./assets/settings-keyboard.png" alt="Paste 键盘快捷键设置窗口">
-        </div>
-
-        <div class="copy-col">
-          <h2 data-i18n="keys.title">双手留在键盘上，所有键位都能自己定。</h2>
-          <p data-i18n="keys.lead">
-            唤起面板、搜索、收藏、复制、删除、新建与切换分类板都有顺手的默认按键；如果不合习惯，在设置里可以直接重新录制、停用或一键恢复默认。
-          </p>
-          <ul class="clean-list">
-            <li>
-              <span class="label" data-i18n="k.open">唤起或收起面板</span>
-              <kbd class="kbd">⌘⇧V</kbd>
-            </li>
-            <li>
-              <span class="label" data-i18n="k.fav">保存到收藏（永不过期）</span>
-              <kbd class="kbd">⌘S</kbd>
-            </li>
-            <li>
-              <span class="label" data-i18n="k.find">展开搜索 / 再次按下取消清空</span>
-              <kbd class="kbd">⌘F</kbd>
-            </li>
-            <li>
-              <span class="label" data-i18n="k.copy">复制所选卡片并收起</span>
-              <kbd class="kbd">⌘C</kbd>
-            </li>
-            <li>
-              <span class="label" data-i18n="k.quick">快速复制前九项（加 Shift 纯文本）</span>
-              <kbd class="kbd">⌘1–9</kbd>
-            </li>
-            <li>
-              <span class="label" data-i18n="k.board">切换剪贴板、命令、收藏与分类板</span>
-              <kbd class="kbd">⌘← / ⌘→</kbd>
-            </li>
-          </ul>
-        </div>
-      </div>
-    </section>
-
-    <!-- Privacy & Local-First -->
-    <section class="band" id="privacy">
-      <div class="wrap split">
-        <div class="copy-col">
-          <h2 data-i18n="priv.title">数据留在你的 Mac 上，隐私边界清清楚楚。</h2>
-          <p data-i18n="priv.p1">
-            Paste 以本地存储为第一原则：历史记录以原子事务写入本机 Application Support 目录，文件只保存路径引用，绝不备份或改动原文件。
-          </p>
-          <p data-i18n="priv.p2">
-            系统「密码」与「钥匙串访问」默认永久排除，同时跳过可识别的机密与瞬时剪贴板类型；需要时可按 15 分钟至 8 小时定时暂停，或启用基于你个人私有 CloudKit 数据库的可选 iCloud 同步。
-          </p>
-          <ul class="clean-list">
-            <li>
-              <span class="label" data-i18n="priv.l1">应用与敏感过滤</span>
-              <span class="meta" data-i18n="priv.m1">默认排除密码管理器，可自定义忽略列表</span>
-            </li>
-            <li>
-              <span class="label" data-i18n="priv.l2">可选 iCloud 同步</span>
-              <span class="meta" data-i18n="priv.m2">仅用个人私有 CloudKit，无第三方服务器</span>
-            </li>
-            <li>
-              <span class="label" data-i18n="priv.l3">系统跟随多语言</span>
-              <span class="meta" data-i18n="priv.m3">简中 · English · 日本語 · 한국어 · العربية (RTL)</span>
-            </li>
-          </ul>
-        </div>
-
-        <div class="mac-window">
-          <img src="./assets/settings-privacy.png" alt="Paste 隐私设置窗口">
-        </div>
-      </div>
-    </section>
-
-    <!-- Download / Build -->
-    <section class="download-section band-alt" id="download">
-      <div class="wrap">
-        <img class="hero-icon" src="./favicon.svg" alt="Paste" style="width:56px;height:56px;margin-bottom:20px">
-        <h2 data-i18n="dl.title">开源、本地、零订阅。</h2>
-        <p class="lead" data-i18n="dl.lead">
-          在终端克隆仓库并执行本地打包脚本，几秒钟就能构建出通用架构的 Paste.app。
-        </p>
-
-        <div class="terminal-snippet">
-          <div class="terminal-top">
-            <span data-i18n="dl.term">Terminal</span>
-            <button id="copyBuildCmd" class="copy-btn" type="button" data-i18n="dl.copy">复制命令</button>
-          </div>
-          <pre id="buildCmdCode"><code>git clone https://github.com/ChainWizard/Paste.git
+      <div class="guide">
+        <p data-en="Unzip the download, move Paste.app to Applications, then open it. Press ⌘⇧V to see your history.">解压 ZIP，将 Paste.app 拖入「应用程序」后打开。完成引导，按 ⌘⇧V 查看复制历史。</p>
+        <p data-en="This Release build is ad hoc signed and not notarized by Apple. macOS may block it. Only open software you trust.">此 Release 构建使用本地签名，未经 Apple 公证，macOS 可能阻止打开。请确认来源可信后再安装。</p>
+        <details><summary data-en="Storage and permissions">存储与权限</summary><p data-en="This build stores history locally without iCloud. Pause recording or exclude apps in settings. Accessibility is optional for direct paste.">此版本在本机存储历史，不连接 iCloud。可暂停记录或排除应用。仅直接粘贴需要辅助功能权限。</p></details>
+        <details id="checksum"><summary data-en="Verify download · SHA-256">校验下载文件 · SHA-256</summary><code></code></details>
+        <details id="source"><summary data-en="Build from source">从源码构建</summary><code>git clone https://github.com/ChainWizard/Paste.git
 cd Paste
-./Scripts/package-local.sh /tmp/PasteLocalBuild
-open /tmp/PasteLocalBuild/Paste.app</code></pre>
-        </div>
-
-        <div class="hero-actions" style="margin-bottom:0">
-          <a class="btn-blue" href="https://github.com/ChainWizard/Paste" target="_blank" rel="noopener" data-i18n="dl.github">在 GitHub 上查看</a>
-          <a class="text-link" href="../README.md"><span data-i18n="dl.readme">阅读完整说明</span><span aria-hidden="true">›</span></a>
-        </div>
-
-        <p class="terminal-meta" data-i18n="dl.note">
-          需要 macOS 14+ 与 Xcode 26+。iPhone / iPad 客户端及公证分发包仍在后续规划中。
-        </p>
+./Scripts/package-website.sh</code></details>
       </div>
     </section>
   </main>
-
-  <footer>
-    <div class="wrap footer-inner">
-      <span data-i18n="footer.copy">Paste for macOS · 本地优先的开源剪贴板管理工具</span>
-      <div class="footer-links">
-        <a href="https://github.com/ChainWizard/Paste" target="_blank" rel="noopener">GitHub</a>
-        <a href="../DEVELOPMENT_TASKS.md" data-i18n="footer.tasks">开发进度</a>
-        <a href="../Docs/CONTENT_RECOGNITION.md" data-i18n="footer.rec">内容识别</a>
-        <a href="../Docs/ICLOUD_SYNC_SETUP.md" data-i18n="footer.icloud">iCloud 配置</a>
-        <a href="../Docs/PERFORMANCE.md" data-i18n="footer.perf">性能记录</a>
-      </div>
-    </div>
-  </footer>
-
-  <script src="./app.js"></script>
+  <footer class="wrap"><a class="brand" href="#home"><img src="favicon.svg" alt="">Paste</a><a href="https://github.com/ChainWizard/Paste">GitHub ↗</a></footer>
+  <dialog><form method="dialog"><button aria-label="关闭">×</button></form><h3></h3><div class="detail"></div><button id="copyButton"><svg><use href="#copy"/></svg><span></span></button></dialog>
 </body>
 </html>

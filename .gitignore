@@ -26,3 +26,6 @@ xcuserdata/
 *.log
 *.swp
 *~
+
+# Local website release bundle
+/Website/downloads/
