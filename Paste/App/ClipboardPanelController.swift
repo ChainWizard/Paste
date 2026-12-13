@@ -444,7 +444,10 @@ final class ClipboardPanelController: NSObject, NSWindowDelegate {
                 }
                 return true
             }
-            if event.charactersIgnoringModifiers == "f" { focusSearch(); return true }
+            if modifiers == .command, event.charactersIgnoringModifiers?.lowercased() == "f" {
+                if !event.isARepeat { toggleSearch() }
+                return true
+            }
             if !editing, event.charactersIgnoringModifiers == "c", !state.isSearching,
                flags.intersection([.command, .shift, .control, .option]) == .command,
                let entry = state.selectedEntry {
@@ -479,6 +482,28 @@ final class ClipboardPanelController: NSObject, NSWindowDelegate {
             guard let self, self.panel.isVisible, generation == self.animationGeneration else { return }
             self.hide(animated: false)
         })
+    }
+
+    func toggleSearch() {
+        let isEditingSearch = (panel.firstResponder as? NSTextView)?.isFieldEditor == true
+        if state.searchExpanded || state.searchFocused || !state.query.isEmpty || isEditingSearch {
+            cancelSearch()
+        } else {
+            focusSearch()
+        }
+    }
+
+    func cancelSearch() {
+        if let editor = searchField?.currentEditor() {
+            editor.string = ""
+        }
+        if (panel.firstResponder as? NSTextView)?.isFieldEditor == true {
+            _ = panel.makeFirstResponder(panel.contentView)
+        }
+        searchField?.stringValue = ""
+        state.query = ""
+        state.searchFocused = false
+        state.searchExpanded = false
     }
 
     func focusSearch() {

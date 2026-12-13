@@ -583,6 +583,22 @@ enum NativeUITest {
         let focusBeforeBlankClick = controller.panel.focusRevision
         controller.panel.finishPointerEvent(clickAt(NSPoint(x: 4, y: 4)), focusBeforeDispatch: focusBeforeBlankClick)
         expect(!state.searchExpanded && !state.searchFocused && controller.panel.isVisible, "separate blank click still dismisses search after opening")
+        func findEvent(repeatKey: Bool = false) -> NSEvent {
+            NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0, windowNumber: controller.panel.windowNumber, context: nil, characters: "f", charactersIgnoringModifiers: "f", isARepeat: repeatKey, keyCode: 3)!
+        }
+        let fullCountBeforeFind = state.filteredEntries.count
+        expect(controller.handleKey(findEvent()) && state.searchExpanded && state.searchFocused && (controller.panel.firstResponder as? NSTextView)?.isFieldEditor == true, "command F opens and focuses search")
+        expect(controller.handleKey(findEvent(repeatKey: true)) && state.searchExpanded && state.searchFocused, "held command F does not immediately cancel search")
+        state.query = "测试"
+        if let editor = controller.panel.firstResponder as? NSTextView { editor.string = "测试" }
+        try await Task.sleep(for: .milliseconds(200))
+        expect(controller.handleKey(findEvent()) && !state.searchExpanded && !state.searchFocused && state.query.isEmpty && controller.panel.firstResponder === controller.panel.contentView && controller.panel.isVisible && state.filteredEntries.count == fullCountBeforeFind, "second command F cancels search, clears query and keeps panel open")
+        expect(controller.handleKey(findEvent()) && state.searchExpanded && state.searchFocused && (controller.panel.firstResponder as? NSTextView)?.string.isEmpty == true, "command F can reopen empty search after cancelling")
+        state.query = "测试"
+        try await Task.sleep(for: .milliseconds(200))
+        controller.handlePanelClick(clickAt(NSPoint(x: 4, y: 4)))
+        expect(!state.searchFocused && state.query == "测试", "blank click keeps non-empty search expanded before command F toggle")
+        expect(controller.handleKey(findEvent()) && !state.searchExpanded && !state.searchFocused && state.query.isEmpty && state.filteredEntries.count == fullCountBeforeFind, "command F cancels unfocused active search and clears query")
         state.query = "测试"
         try await Task.sleep(for: .milliseconds(200))
         let searchOrder = state.filteredEntries.map(\.id)
