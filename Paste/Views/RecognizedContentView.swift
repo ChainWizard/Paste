@@ -6,9 +6,51 @@ extension ClipboardColor {
 
 /// Highlight a bounded preview; the original text and rich clipboard representation stay intact.
 @MainActor enum CodeHighlight {
-    static func attributed(_ text: String, size: CGFloat) -> NSAttributedString {
+    // Scan once so a quoted flag, pipe or comment marker keeps its string color.
+    private static let shellToken = try! NSRegularExpression(pattern:
+        ##"(?m)^```[^\r\n]*|^(?:[\w.-]+@[\w.-]+(?::[^\s]*)?)?[$%#](?=\s)|\\\r?\n|[\r\n]|#[^\r\n]*|"(?:\\.|[^"\\])*"|'[^']*'|[|&;<>]+|[A-Za-z_]\w*=|[^\s|&;<>"']+"##)
+
+    static func command(_ text: String, size: CGFloat, into result: NSMutableAttributedString) {
+        var expectsTool = true, expectsVerb = false
+        let source = text as NSString
+        for match in shellToken.matches(in: text, range: NSRange(location: 0, length: min(source.length, 16_384))) {
+            let token = source.substring(with: match.range)
+            let color: NSColor
+            if token.hasPrefix("\\") && token.last?.isNewline == true { continue }
+            if token.first?.isNewline == true || "|&;".contains(token.first!) {
+                expectsTool = true; expectsVerb = false
+                color = .systemPink
+            } else if token.hasPrefix("#") || token.hasPrefix("```") || (expectsTool && (token.hasSuffix("$") || token.hasSuffix("%") || token.hasSuffix("#"))) {
+                color = .secondaryLabelColor
+            } else if expectsTool && token.hasSuffix("=") {
+                color = .systemPurple
+            } else if expectsTool && match.range.location > 0 && source.character(at: match.range.location - 1) == 61 {
+                color = .systemGreen
+            } else if expectsTool {
+                color = .systemBlue
+                result.addAttribute(.font, value: NSFont.monospacedSystemFont(ofSize: size, weight: .bold), range: match.range)
+                expectsTool = token == "sudo" || token == "env"
+                expectsVerb = !expectsTool
+            } else if token.hasPrefix("-") || token.first?.isNumber == true {
+                color = .systemOrange
+            } else if token.hasPrefix(">") || token.hasPrefix("<") {
+                color = .systemPink
+            } else {
+                defer { expectsVerb = false }
+                if token.hasPrefix("\"") || token.hasPrefix("'") { color = .systemGreen }
+                else if token.hasPrefix("$") { color = .systemYellow }
+                else if token.contains("/") || token.hasPrefix("~") { color = .systemTeal }
+                else if expectsVerb { color = .systemPurple }
+                else { continue }
+            }
+            result.addAttribute(.foregroundColor, value: color.blended(withFraction: 0.25, of: .labelColor) ?? color, range: match.range)
+        }
+    }
+
+    static func attributed(_ text: String, size: CGFloat, shell: Bool = false) -> NSAttributedString {
         let paragraph = NSMutableParagraphStyle(); paragraph.baseWritingDirection = .leftToRight; paragraph.alignment = .left
         let result = NSMutableAttributedString(string: text, attributes: [.font: NSFont.monospacedSystemFont(ofSize: size, weight: .regular), .foregroundColor: NSColor.labelColor, .paragraphStyle: paragraph])
+        if shell { command(text, size: size, into: result); return result }
         let patterns: [(String, NSColor)] = [
             (#"\b(?:func|let|var|const|class|struct|enum|import|from|def|return|if|else|for|while|in|async|await|public|private|static|function|export|true|false|null|nil|None|self|SELECT|FROM|WHERE|INSERT|INTO|UPDATE|SET|DELETE|CREATE|TABLE)\b"#, .systemPurple),
             (#"\b[0-9]+(?:\.[0-9]+)?\b"#, .systemOrange),
@@ -65,7 +107,7 @@ struct RecognizedTextPreview: View {
                 }
                 SelectableTextView(text: showFormatted ? (formatted ?? entry.text) : entry.text,
                                    richTextData: analysis.codeLanguage == nil ? entry.richTextData : nil,
-                                   code: analysis.codeLanguage != nil)
+                                   code: analysis.codeLanguage != nil, shell: analysis.command != nil)
             }
         }.help(analysis.codeLanguage == nil ? "" : L("代码语言为本地推测；默认复制原文，识别和预览不会执行代码。"))
         .task(id: entry.fingerprint + String(analysis.isJSON)) {

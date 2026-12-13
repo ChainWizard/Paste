@@ -113,3 +113,86 @@ struct ContentAnalysisTests {
         #expect(updated.pinboards.first?.rule == edit.rule)
     }
 }
+
+struct CommandTests {
+    @Test func shellExamplesAndProse() {
+        for value in ["git", "git status", "git add .\ngit commit -m \"hello\"\ngit push",
+                      "go mod tidy", "GOOS=linux GOARCH=amd64 go build -o ./bin/server ./cmd/server",
+                      "cargo build --release", "rustup update", "sudo systemctl restart nginx",
+                      "ssh user@example.org", "docker run -d \\\n  --name demo redis", "ls", "pwd",
+                      "$ git log", "user@host:~$ systemctl status nginx", "./deploy.sh production",
+                      "ps aux | grep nginx | awk '{print $2}'", "cd backend && go mod tidy && go build",
+                      "```bash\n# example\nkubectl get pods\n```"] {
+            let analysis = ContentAnalyzer.analyze(sample(value))
+            #expect(analysis.command != nil && analysis.codeLanguage == "Shell", "\(value)")
+        }
+        for value in ["go", "go to school", "git is a tool", "Git 是版本控制工具", "请执行 git status",
+                      "git status\nOn branch main", "fn main() {}", "func main() {}", "export const foo = 1;",
+                      "SELECT * FROM users", "https://example.org", "go build\nerror: failed", "# a comment",
+                      "git status " + String(repeating: "x", count: 16384)] {
+            #expect(ContentAnalyzer.analyze(sample(value)).command == nil, "\(value)")
+        }
+    }
+
+    @Test func filterUsesOriginalRecordsAndIntersectsSearch() async throws {
+        let index = HistorySearchIndex()
+        let command = sample("cargo build --release")
+        let entries = [sample("please build"), command, sample("git status")]
+        _ = try await index.analyze(entries)
+        let matches = try await index.filter(entries, order: nil, query: "build", favoritesOnly: false, kind: "all", commandsOnly: true)
+        #expect(matches == [command])
+        let favorites = try await index.filter(entries, order: nil, query: "", favoritesOnly: true, kind: "all", commandsOnly: true)
+        #expect(favorites.isEmpty)
+    }
+
+    @Test func independentRetentionAndLegacyPolicy() throws {
+        let now = Date()
+        var command = sample("git status"), note = sample("ordinary note"), favorite = sample("cargo run")
+        command.capturedAt = now.addingTimeInterval(-60 * 86400)
+        note.capturedAt = command.capturedAt
+        favorite.capturedAt = now.addingTimeInterval(-400 * 86400)
+        favorite.isFavorite = true
+        let entries = [note, command, favorite]
+        func kept(_ policy: HistoryPolicy) -> [ClipboardEntry] {
+            HistoryRetention.retained(entries, policy: policy, now: now)
+        }
+        let json = #"{"retentionDays":30,"maximumItems":1000,"maximumBytes":524288000}"#
+        let old = try JSONDecoder().decode(HistoryPolicy.self, from: Data(json.utf8))
+        #expect(old == HistoryPolicy())
+        #expect(kept(old) == [command, favorite])
+        #expect(kept(HistoryPolicy(retentionDays: 0, commandRetentionDays: 7)) == [note, favorite])
+        #expect(kept(HistoryPolicy(commandRetentionDays: 0)) == [command, favorite])
+        #expect(kept(HistoryPolicy(maximumItems: 1)) == [favorite])
+        var draft = StorageSettingsDraft(policy: HistoryPolicy(commandRetentionDays: 90))
+        #expect(try draft.validated().commandRetentionDays == 90)
+        draft.commandRetentionDays = "3651"
+        #expect(throws: HistoryFailure.self) { try draft.validated() }
+    }
+}
+
+extension CommandTests {
+    @Test func oldHistorySurvivesReloadAndUsesStoredCommandDeadline() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let repo = HistoryRepository(directory: directory)
+        let now = Date(), past = now.addingTimeInterval(-60 * 86400)
+        _ = try await repo.load(policy: HistoryPolicy(), now: past)
+        let capture = ClipboardCapture(content: .text("go mod tidy"), source: CaptureSource(name: "Browser", bundleID: nil), date: past)
+        let original = try await repo.insert(capture, now: past)
+        let restored = HistoryRepository(directory: directory)
+        let snapshot = try await restored.load(policy: HistoryPolicy(), now: now)
+        #expect(snapshot.entries == original.entries)
+        let result = try await restored.updatePolicy(HistoryPolicy(commandRetentionDays: 45), now: now)
+        #expect(result.entries.isEmpty)
+        let reopened = try await HistoryRepository(directory: directory).load(policy: HistoryPolicy())
+        #expect(reopened.policy.commandRetentionDays == 45)
+    }
+
+    @Test func migrationNeverShortensLongerOrUnlimitedRetention() throws {
+        for days in [0, 720] {
+            let json = #"{"retentionDays":\#(days),"maximumItems":1000,"maximumBytes":524288000}"#
+            let policy = try JSONDecoder().decode(HistoryPolicy.self, from: Data(json.utf8))
+            #expect(policy.commandRetentionDays == days)
+        }
+    }
+}

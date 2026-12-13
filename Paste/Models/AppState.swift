@@ -38,7 +38,19 @@ final class AppState: ObservableObject {
     @Published var query = "" { didSet { refreshSearch(debounce: true) } }
     @Published var favoritesOnly = false { didSet { refreshSearch() } }
     @Published private(set) var pinboards: [Pinboard] = []
-    @Published var selectedPinboardID: UUID? { didSet { refreshSearch() } }
+    private enum Scope: Equatable { case history, commands, board(UUID) }
+    @Published private var scope = Scope.history { didSet { refreshSearch() } }
+    var selectedPinboardID: UUID? {
+        if case .board(let id) = scope { return id }
+        return nil
+    }
+    var commandsOnly: Bool { scope == .commands }
+    @Published var showCommands: Bool {
+        didSet {
+            defaults.set(showCommands, forKey: "showCommands")
+            if !showCommands && commandsOnly { selectScope() }
+        }
+    }
     @Published var sourceFilter: String? { didSet { refreshSearch() } }
     @Published var dateFilter = "anyTime" { didSet { refreshSearch() } }
     @Published var smartBoardEditor: Pinboard?
@@ -114,6 +126,7 @@ final class AppState: ObservableObject {
         self.allowsSystemChanges = allowsSystemChanges
         loginItem = LoginItemController(readOnly: !allowsSystemChanges)
         self.defaults = defaults
+        showCommands = defaults.object(forKey: "showCommands") as? Bool ?? true
         self.observesClipboard = observesClipboard
         shortcutEnabled = defaults.object(forKey: "shortcutEnabled") as? Bool ?? true
         nextBoardShortcutEnabled = defaults.object(forKey: "nextBoardShortcutEnabled") as? Bool ?? true
@@ -222,12 +235,12 @@ final class AppState: ObservableObject {
         }
         let order = rule == nil ? (board?.order ?? visibleOrder) : visibleOrder
         let query = query
-        let favorites = favoritesOnly, kind = contentFilter
+        let favorites = favoritesOnly, kind = contentFilter, commands = commandsOnly
         indexingTask = Task(priority: .utility) { [weak self, searchIndex] in
             guard let analysis = try? await searchIndex.analyze(allEntries), !Task.isCancelled, let self, generation == self.searchGeneration else { return }
             self.analyses = analysis
         }
-        if rule == nil && !["color", "code", "json"].contains(kind) && query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+        if !commands && rule == nil && !["color", "code", "json"].contains(kind) && query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             setSearchResults(HistorySearch.filter(entries, order: order, query: "", favoritesOnly: favorites, kind: kind))
             isSearching = false
             return
@@ -237,7 +250,7 @@ final class AppState: ObservableObject {
             if debounce { try? await Task.sleep(for: .milliseconds(100)) }
             guard !Task.isCancelled else { return }
             guard let searchIndex = self?.searchIndex else { return }
-            guard let result = try? await searchIndex.filter(entries, order: order, query: query, favoritesOnly: favorites, kind: kind, rule: rule) else { return }
+            guard let result = try? await searchIndex.filter(entries, order: order, query: query, favoritesOnly: favorites, kind: kind, rule: rule, commandsOnly: commands) else { return }
             guard !Task.isCancelled, let self, generation == self.searchGeneration else { return }
             self.setSearchResults(result)
             self.isSearching = false
@@ -338,7 +351,7 @@ final class AppState: ObservableObject {
     private func apply(_ snapshot: HistorySnapshot) {
         guard snapshot.revision > revision else { return }
         pinboards = snapshot.pinboards
-        if let id = selectedPinboardID, !pinboards.contains(where: { $0.id == id }) { selectedPinboardID = nil }
+        if let id = selectedPinboardID, !pinboards.contains(where: { $0.id == id }) { scope = .history }
         entries = snapshot.entries
         policy = snapshot.policy
         revision = snapshot.revision
@@ -362,12 +375,21 @@ final class AppState: ObservableObject {
     }
 
     func selectScope(_ id: UUID? = nil, favorites: Bool = false) {
-        favoritesOnly = favorites; selectedPinboardID = id
+        setScope(id.map(Scope.board) ?? .history, favorites: favorites)
+    }
+    func selectCommands() {
+        if showCommands { setScope(.commands) }
+    }
+    private func setScope(_ target: Scope, favorites: Bool = false) {
+        if favoritesOnly != favorites { favoritesOnly = favorites }
+        scope = target
     }
     func cycleScope(by offset: Int) {
-        let scopes: [UUID?] = [nil] + pinboards.map { Optional($0.id) }
-        let index = scopes.firstIndex(of: selectedPinboardID) ?? 0
-        selectScope(scopes[(index + offset + scopes.count) % scopes.count])
+        let tabs: [(Scope, Bool)] = [(.history, false)] + (showCommands ? [(.commands, false)] : [])
+            + [(.history, true)] + pinboards.map { (.board($0.id), false) }
+        let index = tabs.firstIndex { $0.0 == scope && ($0.0 != .history || $0.1 == favoritesOnly) } ?? 0
+        let tab = tabs[(index + offset + tabs.count) % tabs.count]
+        setScope(tab.0, favorites: tab.1)
     }
     func beginSmartBoardCreation() {
         message = nil

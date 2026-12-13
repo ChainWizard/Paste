@@ -421,3 +421,7 @@
 "暂无符合规则的记录" = "No Items Match This Rule";
 "格式无效" = "Invalid Format";
 "名称" = "Name";
+"命令" = "Commands";
+"暂无命令" = "No commands yet";
+"显示命令标签页" = "Show Commands tab";
+"命令保留天数" = "Command retention";

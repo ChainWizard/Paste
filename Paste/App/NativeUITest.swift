@@ -270,7 +270,8 @@ enum NativeUITest {
         try await Task.sleep(for: .milliseconds(200))
         expect(state.entries.count == 5, "cancel clear preserves entries")
         state.query = "完整 English"
-        try await Task.sleep(for: .milliseconds(300))
+        for _ in 0..<100 { if !state.isSearching { break }; try await Task.sleep(for: .milliseconds(20)) }
+        print("Search fixture: query=\(state.query), count=\(state.filteredEntries.count), running=\(state.isSearching), filter=\(state.contentFilter)")
         expect(state.filteredEntries.count == 1 && state.filteredEntries.first?.kind == .text, "multi-token search")
         state.query = "not-found"
         try await Task.sleep(for: .milliseconds(300))
@@ -296,7 +297,7 @@ enum NativeUITest {
         failures += try await checkRecognition(output: output)
         failures += try await NativeSettingsTest.run()
         failures += try await checkPanelInteractions(output: output)
-        let report: [String: Any] = ["passed": failures.isEmpty, "failures": failures, "fixtureOnly": true, "checks": 137, "language": L10n.language, "rightToLeft": L10n.isRTL, "screens": NSScreen.screens.count, "accessibilityGranted": state.accessibilityGranted]
+        let report: [String: Any] = ["passed": failures.isEmpty, "failures": failures, "fixtureOnly": true, "checks": 142, "language": L10n.language, "rightToLeft": L10n.isRTL, "screens": NSScreen.screens.count, "accessibilityGranted": state.accessibilityGranted]
         let data = try JSONSerialization.data(withJSONObject: report, options: [.prettyPrinted, .sortedKeys])
         try data.write(to: output.appendingPathComponent("verification.json"))
         print(String(data: data, encoding: .utf8)!)
@@ -370,7 +371,7 @@ enum NativeUITest {
         var failures: [String] = []
         func expect(_ value: Bool, _ name: String) { if !value { failures.append(name) } }
         state.start(); await state.waitForPendingOperations()
-        let samples = ["#021322", "#02132", "func greet() {\n    print(\"Hello\")\n}", #"{"id":9007199254740993,"active":true,"items":[1,2]}"#, "https://docs.example.com/path"]
+        let samples = ["#021322", "#02132", "func greet() {\n    print(\"Hello\")\n}", #"{"id":9007199254740993,"active":true,"items":[1,2]}"#, "https://docs.example.com/path", "GOOS=linux go build -o app", "git status", "cargo build --release"]
         for text in samples { state.receive(ClipboardCapture(content: .text(text), source: CaptureSource(name: "Recognition", bundleID: nil))) }
         await state.waitForPendingOperations()
         for _ in 0..<100 { if state.analyses.count == samples.count { break }; try await Task.sleep(for: .milliseconds(20)) }
@@ -381,6 +382,25 @@ enum NativeUITest {
         controller.show(animated: false)
         try await Task.sleep(for: .milliseconds(200))
         try render(controller.panel, to: output.appendingPathComponent("recognition-cards.png"))
+        state.cycleScope(by: 1)
+        for _ in 0..<50 { if !state.isSearching { break }; try await Task.sleep(for: .milliseconds(20)) }
+        expect(state.commandsOnly && state.filteredEntries.count == 3, "commands follows history and includes existing commands")
+        try await Task.sleep(for: .milliseconds(200))
+        try render(controller.panel, to: output.appendingPathComponent("commands.png"))
+        if let command = state.filteredEntries.first(where: { $0.text == samples[7] }) {
+            state.copy(command)
+            for _ in 0..<50 { if !state.isCopying { break }; try await Task.sleep(for: .milliseconds(20)) }
+            expect(clipboard.string(forType: .string) == samples[7], "command copy preserves flags")
+            let styled = CodeHighlight.attributed(command.text, size: 13, shell: true)
+            let colors = [0, 6, 12].compactMap { styled.attribute(.foregroundColor, at: $0, effectiveRange: nil) as? NSColor }
+            expect(styled.string == command.text && Set(colors).count == 3, "tool, verb and option use distinct colors")
+        } else { failures.append("cargo command missing") }
+        state.cycleScope(by: 1)
+        expect(state.favoritesOnly && !state.commandsOnly, "favorites follows commands")
+        state.selectCommands()
+        state.showCommands = false
+        expect(!state.commandsOnly && state.filteredEntries.count == samples.count, "hide commands returns to history")
+        state.showCommands = true
         let gallery = NativeTestWindow(contentRect: NSRect(x: 0, y: 0, width: 780, height: 280), styleMask: [.titled], backing: .buffered, defer: false)
         gallery.isReleasedWhenClosed = false
         gallery.contentView = NSHostingView(rootView: HStack(spacing: 20) {
@@ -389,7 +409,7 @@ enum NativeUITest {
         gallery.center(); gallery.orderFront(nil)
         try await Task.sleep(for: .milliseconds(200))
         try render(gallery, to: output.appendingPathComponent("recognition-card-gallery.png")); gallery.close()
-        for (index, name) in [(0,"color"),(2,"code"),(3,"json")] {
+        for (index, name) in [(0,"color"),(2,"code"),(3,"json"),(5,"command")] {
             state.previewID = state.entries.first { $0.text == samples[index] }?.id
             try await Task.sleep(for: .milliseconds(250))
             if let window = controller.previewWindow { try render(window, to: output.appendingPathComponent("recognition-\(name).png")) }

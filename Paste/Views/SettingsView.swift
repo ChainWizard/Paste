@@ -96,6 +96,8 @@ struct SettingsView: View {
                     PasteDestinationIllustration(copyOnly: state.copyOnly).frame(width: 96, height: 64)
                 }
                 Divider()
+                Toggle(L("显示命令标签页"), isOn: $state.showCommands)
+                Divider()
                 Toggle(L("始终以纯文本粘贴"), isOn: $state.alwaysPlainText)
             }
             Text(L("保留历史")).font(.system(size: 13, weight: .semibold)).padding(.leading, 10).padding(.top, 8)
