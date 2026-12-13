@@ -47,6 +47,17 @@ import Testing
         catch HotKeyFailure.systemConflict {} catch { Issue.record(error) }
         #expect(manager.current == nil)
     }
+    @Test func activationUsesCommandRWithoutShift() throws {
+        let shortcut = KeyboardShortcut.standard
+        #expect(shortcut.display == "⌘R")
+        #expect(shortcut.isValid)
+        let event = try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command,
+            timestamp: 0, windowNumber: 0, context: nil, characters: "r", charactersIgnoringModifiers: "r",
+            isARepeat: false, keyCode: UInt16(kVK_ANSI_R)))
+        #expect(shortcut.matches(event))
+        #expect(shortcut.modifiers == UInt32(cmdKey))
+    }
+
     @Test func panelShortcutDefaultsAreValidAndUnique() {
         let defaults = PanelShortcutAction.allCases.map(\.defaultShortcut)
         let allValid = defaults.allSatisfy(\.isValid)

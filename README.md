@@ -18,7 +18,7 @@
   <a href="#contributing">Contributing</a>
 </p>
 
-Copy a link, a screenshot, and a build command. When you need the link again, press **⌘⇧V**, type part of the address, and press **Return** to paste it back into the app you were using.
+Copy a link, a screenshot, and a build command. When you need the link again, press **⌘R**, type part of the address, and press **Return** to paste it back into the app you were using.
 
 Paste lives in the menu bar. Its history opens as a row of cards at the top or bottom of your screen, with the source app, a preview, and the time you copied each item.
 
@@ -45,7 +45,7 @@ cd Paste
 open Paste.xcodeproj
 ```
 
-Select the **Paste** scheme, choose **My Mac**, and press **⌘R**. Finish the welcome guide, copy a few items, then press **⌘⇧V** to open your history.
+Select the **Paste** scheme, choose **My Mac**, and click **Run** in Xcode. Finish the welcome guide, copy a few items, then press **⌘R** to open your history.
 
 **Direct paste is optional.** Request Accessibility access from **Paste → Settings → General** to let Paste send a paste command to your previous app. Without access, Paste copies the selected item so you can paste it yourself with **⌘V**.
 
@@ -67,7 +67,7 @@ The script produces an ad hoc signed app and ZIP for local use. This build is no
 
 | Default | Action |
 | --- | --- |
-| **⌘⇧V** | Show or hide Paste |
+| **⌘R** | Show or hide Paste |
 | **⌘F** | Search, or press again to clear the search |
 | **← / →** | Select a card |
 | **⌘← / ⌘→** | Switch tabs |
@@ -79,7 +79,7 @@ The script produces an ad hoc signed app and ZIP for local use. This build is no
 | **⌘S** | Add to or remove from Favorites |
 | **Esc** | Close the preview or panel |
 
-Change the global shortcut and panel bindings in **Settings → Keyboard Shortcuts**.
+The global **⌘R** shortcut can take precedence over Reload in browsers or Run in Xcode. Change or disable it in **Settings → Keyboard Shortcuts**. Upgrading preserves explicitly saved shortcuts.
 
 ## Privacy and storage
 

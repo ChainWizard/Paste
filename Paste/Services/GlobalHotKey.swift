@@ -5,7 +5,7 @@ struct KeyboardShortcut: Codable, Equatable, Sendable {
     var keyCode: UInt32
     var modifiers: UInt32
     var keyLabel: String
-    static let standard = KeyboardShortcut(keyCode: 9, modifiers: UInt32(cmdKey | shiftKey), keyLabel: "V")
+    static let standard = KeyboardShortcut(keyCode: UInt32(kVK_ANSI_R), modifiers: UInt32(cmdKey), keyLabel: "R")
     static let nextBoard = KeyboardShortcut(keyCode: 124, modifiers: UInt32(cmdKey), keyLabel: "→")
     static let previousBoard = KeyboardShortcut(keyCode: 123, modifiers: UInt32(cmdKey), keyLabel: "←")
     static let favorite = KeyboardShortcut(keyCode: 1, modifiers: UInt32(cmdKey), keyLabel: "S")
