@@ -8,42 +8,79 @@ extension ClipboardColor {
 @MainActor enum CodeHighlight {
     // Scan once so a quoted flag, pipe or comment marker keeps its string color.
     private static let shellToken = try! NSRegularExpression(pattern:
-        ##"(?m)^```[^\r\n]*|^(?:[\w.-]+@[\w.-]+(?::[^\s]*)?)?[$%#](?=\s)|\\\r?\n|[\r\n]|#[^\r\n]*|"(?:\\.|[^"\\])*"|'[^']*'|[|&;<>]+|[A-Za-z_]\w*=|[^\s|&;<>"']+"##)
+        ##"(?m)^[\t ]*```[^\r\n]*|^[\t ]*(?:[\w.-]+@[\w.-]+(?::[^\s]*)?[$%#]|[$%])(?=\s)|\\\r?\n|[\r\n]|#[^\r\n]*|"(?:\\.|[^"\\])*"|'[^']*'|[|&;<>]+|[A-Za-z_]\w*=|[^\s|&;<>"']+"##)
+    private static let wrappers = Set(["sudo", "env", "nohup"])
+    private static let wrapperValueFlags = Set(["-u", "-g", "-h", "-p", "-r", "-t", "-C", "-U"])
+    private static let shellKeywords = Set(["if", "elif", "else", "then", "fi", "for", "while", "until", "do", "done", "case", "esac", "local", "unset", "return", "exit"])
+    private static let toolColor = toned(.systemBlue)
+    private static let keywordColor = toned(.systemPurple)
+    private static let optionColor = toned(.systemOrange)
+    private static let stringColor = toned(.systemGreen)
+    private static let pathColor = toned(.systemTeal)
+    private static let variableColor = toned(.systemIndigo)
+    private static let operatorColor = toned(.systemPink)
+    private static let mutedColor = toned(.secondaryLabelColor)
+
+    private static func toned(_ base: NSColor) -> NSColor {
+        NSColor(name: nil) { appearance in
+            var resolved = base
+            appearance.performAsCurrentDrawingAppearance {
+                resolved = base.blended(withFraction: 0.25, of: .labelColor) ?? base
+            }
+            return resolved
+        }
+    }
 
     static func command(_ text: String, size: CGFloat, into result: NSMutableAttributedString) {
-        var expectsTool = true, expectsVerb = false
+        var expectsTool = true, expectsVerb = false, afterWrapper = false, wrapperTakesArg = false
         let source = text as NSString
         for match in shellToken.matches(in: text, range: NSRange(location: 0, length: min(source.length, 16_384))) {
             let token = source.substring(with: match.range)
+            let trimmed = token.trimmingCharacters(in: .whitespaces)
             let color: NSColor
             if token.hasPrefix("\\") && token.last?.isNewline == true { continue }
             if token.first?.isNewline == true || "|&;".contains(token.first!) {
-                expectsTool = true; expectsVerb = false
-                color = .systemPink
-            } else if token.hasPrefix("#") || token.hasPrefix("```") || (expectsTool && (token.hasSuffix("$") || token.hasSuffix("%") || token.hasSuffix("#"))) {
-                color = .secondaryLabelColor
+                expectsTool = true; expectsVerb = false; afterWrapper = false; wrapperTakesArg = false
+                color = operatorColor
+            } else if trimmed.hasPrefix("#") || trimmed.hasPrefix("```") || (expectsTool && !afterWrapper && (trimmed.hasSuffix("$") || trimmed.hasSuffix("%") || trimmed.hasSuffix("#"))) {
+                color = mutedColor
             } else if expectsTool && token.hasSuffix("=") {
-                color = .systemPurple
+                color = keywordColor
             } else if expectsTool && match.range.location > 0 && source.character(at: match.range.location - 1) == 61 {
-                color = .systemGreen
+                color = stringColor
+            } else if afterWrapper && wrapperTakesArg {
+                wrapperTakesArg = false
+                if token.hasPrefix("\"") || token.hasPrefix("'") { color = stringColor }
+                else if token.hasPrefix("$") { color = variableColor }
+                else if token.contains("/") || token.hasPrefix("~") { color = pathColor }
+                else { continue }
+            } else if afterWrapper && token.hasPrefix("-") {
+                color = optionColor
+                wrapperTakesArg = wrapperValueFlags.contains(token)
+            } else if expectsTool && shellKeywords.contains(token) {
+                color = keywordColor
+                expectsTool = ["if", "elif", "else", "then", "do", "while", "until"].contains(token)
+                expectsVerb = false
+                afterWrapper = false
             } else if expectsTool {
-                color = .systemBlue
+                color = toolColor
                 result.addAttribute(.font, value: NSFont.monospacedSystemFont(ofSize: size, weight: .bold), range: match.range)
-                expectsTool = token == "sudo" || token == "env"
-                expectsVerb = !expectsTool
+                afterWrapper = wrappers.contains(token)
+                expectsTool = afterWrapper
+                expectsVerb = !afterWrapper
             } else if token.hasPrefix("-") || token.first?.isNumber == true {
-                color = .systemOrange
+                color = optionColor
             } else if token.hasPrefix(">") || token.hasPrefix("<") {
-                color = .systemPink
+                color = operatorColor
             } else {
                 defer { expectsVerb = false }
-                if token.hasPrefix("\"") || token.hasPrefix("'") { color = .systemGreen }
-                else if token.hasPrefix("$") { color = .systemYellow }
-                else if token.contains("/") || token.hasPrefix("~") { color = .systemTeal }
-                else if expectsVerb { color = .systemPurple }
+                if token.hasPrefix("\"") || token.hasPrefix("'") { color = stringColor }
+                else if token.hasPrefix("$") { color = variableColor }
+                else if token.contains("/") || token.hasPrefix("~") { color = pathColor }
+                else if expectsVerb { color = keywordColor }
                 else { continue }
             }
-            result.addAttribute(.foregroundColor, value: color.blended(withFraction: 0.25, of: .labelColor) ?? color, range: match.range)
+            result.addAttribute(.foregroundColor, value: color, range: match.range)
         }
     }
 
@@ -52,15 +89,15 @@ extension ClipboardColor {
         let result = NSMutableAttributedString(string: text, attributes: [.font: NSFont.monospacedSystemFont(ofSize: size, weight: .regular), .foregroundColor: NSColor.labelColor, .paragraphStyle: paragraph])
         if shell { command(text, size: size, into: result); return result }
         let patterns: [(String, NSColor)] = [
-            (#"\b(?:func|let|var|const|class|struct|enum|import|from|def|return|if|else|for|while|in|async|await|public|private|static|function|export|true|false|null|nil|None|self|SELECT|FROM|WHERE|INSERT|INTO|UPDATE|SET|DELETE|CREATE|TABLE)\b"#, .systemPurple),
-            (#"\b[0-9]+(?:\.[0-9]+)?\b"#, .systemOrange),
-            (#"\"(?:\\.|[^\"\\])*\"|'(?:\\.|[^'\\])*'"#, .systemGreen),
-            (#"(?m)//[^\n]*|^\s*#[^\n]*|--[^\n]*"#, .secondaryLabelColor)
+            (#"\b(?:func|let|var|const|class|struct|enum|import|from|def|return|if|else|for|while|in|async|await|public|private|static|function|export|true|false|null|nil|None|self|SELECT|FROM|WHERE|INSERT|INTO|UPDATE|SET|DELETE|CREATE|TABLE)\b"#, keywordColor),
+            (#"\b[0-9]+(?:\.[0-9]+)?\b"#, optionColor),
+            (#"\"(?:\\.|[^\"\\])*\"|'(?:\\.|[^'\\])*'"#, stringColor),
+            (#"(?m)//[^\n]*|^\s*#[^\n]*|--[^\n]*"#, mutedColor)
         ]
         let length = min(result.length, 16_384)
         for (pattern, color) in patterns {
             guard let regex = try? NSRegularExpression(pattern: pattern) else { continue }
-            for match in regex.matches(in: text, range: NSRange(location: 0, length: length)) { result.addAttribute(.foregroundColor, value: color.blended(withFraction: 0.25, of: .labelColor) ?? color, range: match.range) }
+            for match in regex.matches(in: text, range: NSRange(location: 0, length: length)) { result.addAttribute(.foregroundColor, value: color, range: match.range) }
         }
         return result
     }

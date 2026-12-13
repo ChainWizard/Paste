@@ -112,6 +112,8 @@ struct SettingsView: View {
                 HStack { ForEach(Array([L("天"), L("周"), L("个月"), L("年"), L("永久")].enumerated()), id: \.offset) { index, label in Text(label); if index < 4 { Spacer() } } }
                     .font(.system(size: 12))
                 if !retentionDays.contains(state.policy.retentionDays) { Text(L("当前自定义：\(L10n.count(state.policy.retentionDays, .days))")).font(.footnote).foregroundStyle(.secondary) }
+                Text(L("命令独立保留：\(state.policy.commandRetentionDays == 0 ? L("永久") : L10n.count(state.policy.commandRetentionDays, .days))（可在高级存储设置中调整）"))
+                    .font(.footnote).foregroundStyle(.secondary)
                 Divider()
                 HStack {
                     Spacer()

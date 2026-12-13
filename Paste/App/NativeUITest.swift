@@ -271,7 +271,6 @@ enum NativeUITest {
         expect(state.entries.count == 5, "cancel clear preserves entries")
         state.query = "完整 English"
         for _ in 0..<100 { if !state.isSearching { break }; try await Task.sleep(for: .milliseconds(20)) }
-        print("Search fixture: query=\(state.query), count=\(state.filteredEntries.count), running=\(state.isSearching), filter=\(state.contentFilter)")
         expect(state.filteredEntries.count == 1 && state.filteredEntries.first?.kind == .text, "multi-token search")
         state.query = "not-found"
         try await Task.sleep(for: .milliseconds(300))
@@ -297,7 +296,7 @@ enum NativeUITest {
         failures += try await checkRecognition(output: output)
         failures += try await NativeSettingsTest.run()
         failures += try await checkPanelInteractions(output: output)
-        let report: [String: Any] = ["passed": failures.isEmpty, "failures": failures, "fixtureOnly": true, "checks": 142, "language": L10n.language, "rightToLeft": L10n.isRTL, "screens": NSScreen.screens.count, "accessibilityGranted": state.accessibilityGranted]
+        let report: [String: Any] = ["passed": failures.isEmpty, "failures": failures, "fixtureOnly": true, "checks": 144, "language": L10n.language, "rightToLeft": L10n.isRTL, "screens": NSScreen.screens.count, "accessibilityGranted": state.accessibilityGranted]
         let data = try JSONSerialization.data(withJSONObject: report, options: [.prettyPrinted, .sortedKeys])
         try data.write(to: output.appendingPathComponent("verification.json"))
         print(String(data: data, encoding: .utf8)!)
@@ -394,6 +393,17 @@ enum NativeUITest {
             let styled = CodeHighlight.attributed(command.text, size: 13, shell: true)
             let colors = [0, 6, 12].compactMap { styled.attribute(.foregroundColor, at: $0, effectiveRange: nil) as? NSColor }
             expect(styled.string == command.text && Set(colors).count == 3, "tool, verb and option use distinct colors")
+            let commentStyled = CodeHighlight.attributed("# example comment\nkubectl get pods", size: 13, shell: true)
+            let hashColor = commentStyled.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor
+            let wordColor = commentStyled.attribute(.foregroundColor, at: 2, effectiveRange: nil) as? NSColor
+            let kubectlColor = commentStyled.attribute(.foregroundColor, at: 18, effectiveRange: nil) as? NSColor
+            expect(hashColor == wordColor && wordColor != kubectlColor, "full hash comment stays muted without matching prompt")
+            let sudoStyled = CodeHighlight.attributed("sudo -u root systemctl restart nginx", size: 13, shell: true)
+            let sudoColor = sudoStyled.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor
+            let flagColor = sudoStyled.attribute(.foregroundColor, at: 5, effectiveRange: nil) as? NSColor
+            let targetToolColor = sudoStyled.attribute(.foregroundColor, at: 13, effectiveRange: nil) as? NSColor
+            let targetVerbColor = sudoStyled.attribute(.foregroundColor, at: 23, effectiveRange: nil) as? NSColor
+            expect(sudoColor == targetToolColor && flagColor != targetToolColor && targetVerbColor != targetToolColor && targetVerbColor != flagColor, "sudo wrapper flags preserve target command and verb highlighting")
         } else { failures.append("cargo command missing") }
         state.cycleScope(by: 1)
         expect(state.favoritesOnly && !state.commandsOnly, "favorites follows commands")

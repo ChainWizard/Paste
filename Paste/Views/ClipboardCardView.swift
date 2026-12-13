@@ -81,7 +81,7 @@ struct ClipboardCardView: View {
             }
             Button(L("预览")) { state.previewID = entry.id }
         }
-        .task(id: entry.fingerprint + (analysis.codeLanguage ?? "")) {
+        .task(id: entry.fingerprint + (analysis.codeLanguage ?? "") + (analysis.command ?? "")) {
             if entry.kind == .text { textPreview = CardTextSnapshot(entry: entry, code: analysis.codeLanguage != nil, shell: analysis.command != nil) }
             guard entry.kind == .image else { return }
             let url = state.repository.imageURL(for: entry.id, thumbnail: true)

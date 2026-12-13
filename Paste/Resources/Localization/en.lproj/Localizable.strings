@@ -425,3 +425,4 @@
 "暂无命令" = "No commands yet";
 "显示命令标签页" = "Show Commands tab";
 "命令保留天数" = "Command retention";
+"命令独立保留：%@（可在高级存储设置中调整）" = "Command retention: %@ (adjust in Advanced Storage Settings)";

@@ -119,9 +119,16 @@ struct CommandTests {
         for value in ["git", "git status", "git add .\ngit commit -m \"hello\"\ngit push",
                       "go mod tidy", "GOOS=linux GOARCH=amd64 go build -o ./bin/server ./cmd/server",
                       "cargo build --release", "rustup update", "sudo systemctl restart nginx",
+                      "sudo -u root systemctl restart nginx",
                       "ssh user@example.org", "docker run -d \\\n  --name demo redis", "ls", "pwd",
                       "$ git log", "user@host:~$ systemctl status nginx", "./deploy.sh production",
+                      "/usr/bin/python3 script.py",
                       "ps aux | grep nginx | awk '{print $2}'", "cd backend && go mod tidy && go build",
+                      "TAG=v1.2.3\ndocker build -t app:$TAG .",
+                      "#!/usr/bin/env bash\nset -euo pipefail\nif [ -f Cargo.toml ]; then\n  cargo test\nfi",
+                      "curl -X POST https://api.example.com -d '{\n  \"a\": 1\n}'",
+                      "open -a Xcode", "make test", "kill -9 1234", "which swift", "service nginx restart",
+                      "cat README.md", "ping 8.8.8.8", "echo $PATH", "poetry install",
                       "```bash\n# example\nkubectl get pods\n```"] {
             let analysis = ContentAnalyzer.analyze(sample(value))
             #expect(analysis.command != nil && analysis.codeLanguage == "Shell", "\(value)")
@@ -129,6 +136,12 @@ struct CommandTests {
         for value in ["go", "go to school", "git is a tool", "Git 是版本控制工具", "请执行 git status",
                       "git status\nOn branch main", "fn main() {}", "func main() {}", "export const foo = 1;",
                       "SELECT * FROM users", "https://example.org", "go build\nerror: failed", "# a comment",
+                      "/Applications/Visual Studio Code.app", "/Users/alice/My Documents/report.pdf",
+                      "/login page not found", "./README.md", "./src/main.swift",
+                      "open door", "make coffee", "find peace", "free", "free trial", "top secret",
+                      "cat is cute.", "echo chamber", "ping me later", "kill bill", "service unavailable",
+                      "port 8080 is busy", "zip code 10001", "diff between A and B", "which one",
+                      "man of steel", "sudo is a tool", "DEBUG=true", "set the table", "poetry is art",
                       "git status " + String(repeating: "x", count: 16384)] {
             #expect(ContentAnalyzer.analyze(sample(value)).command == nil, "\(value)")
         }
