@@ -10,11 +10,11 @@ const icon = name => `<svg aria-hidden="true"><use href="#${name}"/></svg>`;
 const examples = [
   { kind:'note', title:['文本','Text'], color:'#f19625', mark:'✎', age:1, star:true,
     value:['周五设计评审\n\n· 首页视觉方案\n· 深色模式适配\n· 新版本发布计划','Friday design review\n\n· Homepage visuals\n· Dark mode\n· Release plans'] },
-  { kind:'photo', title:['图片','Image'], color:'#418bed', mark:'▧', age:3, value:['山间日落','Mountain sunset'] },
+  { kind:'photo', title:['图片','Image'], color:'#418bed', mark:'☀', age:3, value:['山间日落','Mountain sunset'] },
   { kind:'cmd', title:['命令','Command'], color:'#303748', mark:'>_', age:5, star:true,
-    value:'git add .\ngit commit -m "Update UI"\ngit push origin main' },
-  { kind:'link', title:['链接','Link'], color:'#197ecb', mark:'↗', age:8, value:'https://developer.apple.com/' },
-  { kind:'color', title:['色值','Color'], color:'#8b6ae4', mark:'◈', age:12, star:true, value:'#6658EA' },
+    value:'git add .\ngit commit -m "UI"\ngit push origin main' },
+  { kind:'link', title:['链接','Link'], color:'#197ecb', mark:'➤', age:8, value:'https://developer.apple.com/' },
+  { kind:'color', title:['色值','Color'], color:'#8b6ae4', mark:'◉', age:12, star:true, value:'#6658EA' },
   { kind:'cmd', title:['命令','Command'], color:'#303748', mark:'>_', age:16, value:'go build -o app ./cmd/server' },
   { kind:'cmd', title:['命令','Command'], color:'#303748', mark:'>_', age:22, value:'cargo build --release' },
   { kind:'cmd', title:['命令','Command'], color:'#303748', mark:'>_', age:25, value:'docker compose up -d' }
@@ -54,7 +54,12 @@ function renderCards() {
     };
     cards.append(card);
   }
-  if (!cards.childElementCount) cards.textContent = t('没有匹配的示例','No matching samples');
+  if (!cards.childElementCount) {
+    const empty = document.createElement('p');
+    empty.className = 'empty';
+    empty.textContent = t('没有匹配的示例，试试 git', 'No samples found. Try git.');
+    cards.append(empty);
+  }
   cards.scrollLeft = 0;
 }
 

@@ -39,7 +39,7 @@ mkdir -p "$root/build"
         index.html > "$scratch/index.html"
     zip -q -X -j "$scratch/Paste-Website.zip" "$scratch/index.html"
     zip -q -X "$scratch/Paste-Website.zip" styles.css app.js favicon.svg \
-        assets/dawn.svg assets/lake.svg downloads/release.js "downloads/$name"
+        assets/ribbon.svg assets/lake.svg downloads/release.js "downloads/$name"
 )
 mv "$scratch/Paste-Website.zip" "$root/build/Paste-Website.zip"
 echo "Static site: $root/build/Paste-Website.zip"

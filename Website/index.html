@@ -38,32 +38,44 @@
         </div>
       </header>
       <div class="intro">
-        <h1><span data-en="Copy once.">复制过的，</span><em data-en="Find it again.">随时找回。</em></h1>
-        <p data-en="A native Mac clipboard for text, images, links, and commands.">为 Mac 打造的原生剪贴板，留住每一次复制的文字、图片、链接和命令。</p>
-        <a class="primary get" href="https://github.com/ChainWizard/Paste/releases/latest/download/Paste-macOS.zip"><svg><use href="#apple"/></svg><span data-en="Download for macOS">下载 macOS 版</span></a>
+        <h1><span data-en="Your clipboard,">给剪贴板</span><em data-en="with a memory.">加点记忆。</em></h1>
+        <p data-en="Press ⌘⇧V to bring back a link, screenshot, or command you copied on your Mac.">在 Mac 上按下 ⌘⇧V，找回之前复制的链接、截图和命令。</p>
+        <div class="actions">
+          <a class="primary get" href="https://github.com/ChainWizard/Paste/releases/latest/download/Paste-macOS.zip"><svg><use href="#apple"/></svg><span data-en="Download for macOS">下载 macOS 版</span></a>
+          <a class="secondary" href="#demo"><svg><use href="#history"/></svg><span data-en="Try the demo">体验演示</span></a>
+        </div>
         <div class="meta"></div>
       </div>
-      <div class="demo wrap" id="demo">
-        <div class="bar">
-          <button id="searchButton" aria-label="搜索示例"><svg><use href="#search"/></svg></button>
-          <input id="query" type="search" hidden placeholder="搜索示例">
-          <div id="tabs">
-            <button data-tab="all" aria-pressed="true"><svg><use href="#history"/></svg><span data-en="Clipboard">剪贴板</span></button>
-            <button data-tab="cmd"><svg><use href="#terminal"/></svg><span data-en="Commands">命令</span></button>
-            <button data-tab="fav"><svg><use href="#star"/></svg><span data-en="Favorites">收藏</span></button>
+      <div class="device wrap" id="demo">
+        <div class="screen">
+          <div class="menu" aria-hidden="true">
+            <span><svg><use href="#apple"/></svg> <b>Finder</b> <span data-en="File　Edit　View　Go">文件　编辑　显示　前往</span></span>
+            <span><svg><use href="#copy"/></svg> <svg><use href="#search"/></svg> 9:41</span>
           </div>
-          <div class="keys" aria-label="Command Shift V"><kbd>⌘</kbd><kbd>⇧</kbd><kbd>V</kbd></div>
+          <div class="demo">
+            <div class="bar">
+              <button id="searchButton" aria-label="搜索示例"><svg><use href="#search"/></svg></button>
+              <input id="query" type="search" hidden placeholder="搜索示例">
+              <div id="tabs">
+                <button data-tab="all" aria-pressed="true"><svg><use href="#history"/></svg><span data-en="Clipboard">剪贴板</span></button>
+                <button data-tab="cmd"><svg><use href="#terminal"/></svg><span data-en="Commands">命令</span></button>
+                <button data-tab="fav"><svg><use href="#star"/></svg><span data-en="Favorites">收藏</span></button>
+              </div>
+              <div class="keys" aria-label="Command Shift V"><kbd>⌘</kbd><kbd>⇧</kbd><kbd>V</kbd></div>
+            </div>
+            <div class="cards" aria-live="polite"></div>
+          </div>
         </div>
-        <div class="cards" aria-live="polite"></div>
+        <div class="base"></div>
       </div>
       <div class="hint" data-en="Try the tabs or select a sample card to preview it">点击标签切换分类，选择卡片预览示例</div>
     </section>
     <section id="features" class="wrap section">
-      <h2 data-en="A shortcut back to your work.">少翻几个窗口。</h2>
+      <h2 data-en="From your last link to last month’s build.">刚才的链接，上个月的命令。</h2>
       <div class="features">
-        <article><svg><use href="#search"/></svg><h3 data-en="Find it by app">按来源找回</h3><p data-en="Remember the browser, but forgot the URL? Filter by app, date, or type, then press Space to preview.">忘了网址，只记得从 Safari 复制过？按来源、日期和类型筛选，按空格就能预览。</p></article>
-        <article><svg><use href="#terminal"/></svg><h3 data-en="Keep useful commands">常用命令，自动归类</h3><p data-en="Git, Go, Rust, and Docker commands get syntax highlighting and a separate 365-day default history.">Git、Go、Rust 和 Docker 命令自动高亮，默认独立保留 365 天。复制时依然是原文。</p></article>
-        <article><svg><use href="#star"/></svg><h3 data-en="Organize by project">按项目收纳</h3><p data-en="Pin snippets to a project or let a Smart Pinboard collect links from the same domain.">把常用片段固定到项目分类板，或让智能分类板自动收集同一网站的链接。</p></article>
+        <article><div class="visual find" aria-hidden="true"><div><svg><use href="#search"/></svg> developer.apple<span></span></div><div><svg><use href="#apple"/></svg> Apple Developer</div></div><h3 data-en="Find it by app">按来源找回</h3><p data-en="Remember the browser, but forgot the URL? Filter by app, date, or type, then press Space to preview.">忘了网址，只记得从 Safari 复制过？按来源、日期和类型筛选，按空格就能预览。</p></article>
+        <article><div class="visual shell-demo" aria-hidden="true"><div><b>● ● ●</b><br><i>$</i> git status<br><i>$</i> cargo build <em>--release</em><br><i>$</i> go test ./...</div></div><h3 data-en="Keep useful commands">常用命令，自动归类</h3><p data-en="Git, Go, Rust, and Docker commands get syntax highlighting and a separate 365-day default history.">Git、Go、Rust 和 Docker 命令自动高亮，默认独立保留 365 天。复制时依然是原文。</p></article>
+        <article><div class="visual stack" aria-hidden="true"><span></span><span></span><span><svg><use href="#star"/></svg></span></div><h3 data-en="Organize by project">按项目收纳</h3><p data-en="Pin snippets to a project or let a Smart Pinboard collect links from the same domain.">把常用片段固定到项目分类板，或让智能分类板自动收集同一网站的链接。</p></article>
       </div>
     </section>
     <section id="shortcuts" class="wrap section split">
@@ -76,7 +88,7 @@
       </dl>
     </section>
     <section id="install" class="wrap section split">
-      <div><h2 data-en="Get Paste for Mac">安装 Paste</h2>
+      <div><img class="install-icon" alt="" src="favicon.svg"><h2 data-en="Get Paste for Mac">安装 Paste</h2>
         <a class="primary get" href="https://github.com/ChainWizard/Paste/releases/latest/download/Paste-macOS.zip"><svg><use href="#apple"/></svg><span data-en="Download for macOS">下载 macOS 版</span></a>
         <div class="meta"></div>
       </div>
