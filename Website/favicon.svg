@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="15%" y1="0%" x2="85%" y2="100%">
+      <stop offset="0%" stop-color="#3399FA"/>
+      <stop offset="100%" stop-color="#5C3BC9"/>
+    </linearGradient>
+    <linearGradient id="paper" x1="50%" y1="0%" x2="50%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#E8F0FF"/>
+    </linearGradient>
+    <filter id="cardShadow" x="-15%" y="-10%" width="130%" height="130%">
+      <feDropShadow dx="0" dy="18" stdDeviation="20" flood-color="#1F1A66" flood-opacity="0.24"/>
+    </filter>
+  </defs>
+  <rect x="64" y="64" width="896" height="896" rx="202" fill="url(#bg)" stroke="rgba(255,255,255,0.28)" stroke-width="6"/>
+  <rect x="230" y="290" width="440" height="530" rx="64" fill="rgba(255,255,255,0.33)" stroke="rgba(255,255,255,0.38)" stroke-width="4"/>
+  <rect x="354" y="174" width="440" height="530" rx="64" fill="url(#paper)" filter="url(#cardShadow)"/>
+  <rect x="448" y="306" width="244" height="30" rx="15" fill="#4F61CC" fill-opacity="0.85"/>
+  <rect x="448" y="416" width="244" height="30" rx="15" fill="#4F61CC" fill-opacity="0.36"/>
+  <rect x="448" y="526" width="156" height="30" rx="15" fill="#4F61CC" fill-opacity="0.36"/>
+</svg>
