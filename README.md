@@ -10,6 +10,8 @@
 </p>
 
 <p align="center">
+  <a href="https://chainwizard.github.io/Paste/">Website</a> ·
+  <a href="https://github.com/ChainWizard/Paste/releases/latest/download/Paste-macOS.zip">Download for macOS</a> ·
   <a href="#get-started">Get started</a> ·
   <a href="#keyboard-shortcuts">Keyboard shortcuts</a> ·
   <a href="#privacy-and-storage">Privacy</a> ·
@@ -33,7 +35,9 @@ Paste lives in the menu bar. Its history opens as a row of cards at the top or b
 
 ## Get started
 
-Paste runs on **macOS 14 or later**. To build it from source, use **Xcode 26**. The app uses SwiftUI and AppKit with no third-party dependencies.
+Paste runs on **macOS 14 or later**. [Download the latest release](https://github.com/ChainWizard/Paste/releases/latest/download/Paste-macOS.zip) for Apple Silicon and Intel. Unzip it and move Paste.app to Applications. The current build uses an ad hoc signature and has not been notarized by Apple. macOS may block it.
+
+To build it from source, use **Xcode 26**. The app uses SwiftUI and AppKit with no third-party dependencies.
 
 ```sh
 git clone https://github.com/ChainWizard/Paste.git

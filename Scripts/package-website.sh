@@ -22,7 +22,7 @@ minimum="$(plutil -extract LSMinimumSystemVersion raw "$app/Contents/Info.plist"
 [[ "$version" =~ ^[0-9]+(\.[0-9]+)*$ && "$minimum" =~ ^[0-9]+(\.[0-9]+)*$ ]]
 dest="$root/Website/downloads"
 mkdir -p "$dest"
-name="Paste-$version-macOS.zip"
+name="Paste-macOS.zip"
 cp "$package/Paste.zip" "$dest/$name"
 hash="$(shasum -a 256 "$dest/$name" | awk '{print $1}')"
 bytes="$(stat -f %z "$dest/$name")"
@@ -34,7 +34,11 @@ echo "Ready: $dest/$name"
 mkdir -p "$root/build"
 (
     cd "$root/Website"
-    zip -q -X "$scratch/Paste-Website.zip" index.html styles.css app.js favicon.svg \
+    sed -e 's|https://github.com/ChainWizard/Paste/releases/latest/download/Paste-macOS.zip|downloads/Paste-macOS.zip|g' \
+        -e 's|<script defer src="app.js">|<script defer src="downloads/release.js"></script><script defer src="app.js">|' \
+        index.html > "$scratch/index.html"
+    zip -q -X -j "$scratch/Paste-Website.zip" "$scratch/index.html"
+    zip -q -X "$scratch/Paste-Website.zip" styles.css app.js favicon.svg \
         assets/dawn.svg assets/lake.svg downloads/release.js "downloads/$name"
 )
 mv "$scratch/Paste-Website.zip" "$root/build/Paste-Website.zip"

@@ -1,5 +1,5 @@
 const $ = selector => document.querySelector(selector);
-const release = window.pasteRelease;
+let release = window.pasteRelease;
 let english = false;
 let tab = 'all';
 let selected;
@@ -70,22 +70,7 @@ function render() {
   $('#query').ariaLabel = $('#query').placeholder;
   $('#searchButton').ariaLabel = $('#query').placeholder;
   $('dialog form button').ariaLabel = t('关闭','Close');
-  for (const button of document.querySelectorAll('.get')) {
-    if (release) {
-      button.href = 'downloads/' + release.file;
-      button.download = release.file;
-    } else {
-      button.querySelector('span').textContent = t('源码构建','Build from source');
-      button.onclick = () => { $('#source').open = true; };
-    }
-  }
-  document.querySelectorAll('.meta').forEach(el => {
-    el.textContent = release
-      ? `v${release.version}  ·  macOS ${release.minimum}+  ·  Apple Silicon & Intel  ·  ${(release.bytes / 1e6).toFixed(1)} MB`
-      : t('当前目录未包含安装包','No release package in this folder');
-  });
-  $('#checksum').hidden = !release;
-  if (release) $('#checksum code').textContent = release.sha256;
+  renderVersion();
   renderCards();
 }
 $('#lang').onclick = () => { english = !english; render(); };
@@ -122,3 +107,29 @@ $('#copyButton').onclick = async () => {
 };
 setTheme(false);
 render();
+
+// The download is a plain link, independent of the public metadata API.
+function renderVersion() {
+  const platform = 'macOS 14.0+  ·  Apple Silicon & Intel';
+  for (const el of document.querySelectorAll('.meta')) {
+    el.textContent = release
+      ? `v${release.version}  ·  ${platform}  ·  ${(release.bytes / 1e6).toFixed(1)} MB`
+      : `${t('最新正式版', 'Latest release')}  ·  ${platform}`;
+  }
+  $('#checksum').hidden = !release?.sha256;
+  if (release?.sha256) $('#checksum code').textContent = release.sha256;
+}
+
+async function loadRelease() {
+  const response = await fetch('https://api.github.com/repos/ChainWizard/Paste/releases/latest');
+  if (!response.ok) return;
+  const latest = await response.json();
+  const asset = latest.assets.find(item => item.name === 'Paste-macOS.zip');
+  if (!asset) return;
+  release = {
+    version: latest.tag_name.replace(/^v/, ''), bytes: asset.size,
+    sha256: asset.digest?.match(/^sha256:([a-f0-9]{64})$/i)?.[1]
+  };
+  renderVersion();
+}
+if (!release) loadRelease().catch(() => { /* Keep the static download links. */ });
