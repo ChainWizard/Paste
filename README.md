@@ -97,3 +97,7 @@ Paste supports English, Simplified Chinese, Japanese, Korean, and Arabic, includ
 Run `swift test` for the core test suite. For a bug report, include your macOS version, the steps to reproduce it, and a minimal example using **sample data**. Please leave real clipboard history, credentials, and private URLs out of reports.
 
 Project notes are currently in Chinese. Explore the [roadmap](DEVELOPMENT_TASKS.md), [content recognition rules](Docs/CONTENT_RECOGNITION.md), [interface guidelines](Design/UI_DESIGN.md), and [manual test guide](Docs/MANUAL_ACCEPTANCE.md).
+
+## License
+
+Paste is licensed under the [MIT License](LICENSE).
