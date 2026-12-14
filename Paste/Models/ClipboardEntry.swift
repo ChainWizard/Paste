@@ -81,12 +81,25 @@ struct ClipboardEntry: Identifiable, Codable, Equatable, Sendable {
 
 struct HistoryPolicy: Codable, Equatable, Sendable {
     var retentionDays = 30
+    var commandRetentionDays = 365
     var maximumItems = 1000
     var maximumBytes = 500 * 1024 * 1024
 
     func validate() throws {
-        guard (0...3650).contains(retentionDays), (1...100_000).contains(maximumItems),
+        guard (0...3650).contains(retentionDays), (0...3650).contains(commandRetentionDays), (1...100_000).contains(maximumItems),
               (1...500_000_000_000).contains(maximumBytes) else { throw HistoryFailure.invalidPolicy }
+    }
+}
+
+extension HistoryPolicy {
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        retentionDays = try values.decode(Int.self, forKey: .retentionDays)
+        // Loading immediately runs cleanup. Never shorten an existing longer or unlimited policy on upgrade.
+        commandRetentionDays = try values.decodeIfPresent(Int.self, forKey: .commandRetentionDays)
+            ?? (retentionDays == 0 ? 0 : max(365, retentionDays))
+        maximumItems = try values.decode(Int.self, forKey: .maximumItems)
+        maximumBytes = try values.decode(Int.self, forKey: .maximumBytes)
     }
 }
 

@@ -1,176 +1,99 @@
-# Paste
+<p align="center">
+  <img src="Website/favicon.svg" width="88" alt="">
+</p>
 
-本地保存优先、支持可选 iCloud 同步的原生 macOS 剪贴板管理工具。
+<h1 align="center">Paste</h1>
 
-项目路径：`/Users/developer/macos_project/Paste/`
+<p align="center">
+  <strong>Your next copy shouldn’t erase your last one.</strong><br>
+  A native, local-first clipboard manager for macOS.
+</p>
 
-使用 Swift 开发，SwiftUI 构建界面，AppKit 处理菜单栏、底部面板、剪贴板和应用焦点。最低系统版本初步设为 macOS 14，无第三方依赖。
+<p align="center">
+  <a href="https://chainwizard.github.io/Paste/">Website</a> ·
+  <a href="https://github.com/ChainWizard/Paste/releases/latest/download/Paste-macOS.zip">Download for macOS</a> ·
+  <a href="#get-started">Get started</a> ·
+  <a href="#keyboard-shortcuts">Keyboard shortcuts</a> ·
+  <a href="#privacy-and-storage">Privacy</a> ·
+  <a href="#contributing">Contributing</a>
+</p>
 
-## 开发状态
+Copy a link, a screenshot, and a build command. When you need the link again, press **⌘R**, type part of the address, and press **Return** to paste it back into the app you were using.
 
-已完成原生工程、四类剪贴板采集和本地历史存储。当前可使用菜单栏打开底部面板，浏览和搜索真实记录、组合分类与收藏筛选、查看四类完整预览、删除和确认清空历史，并重新复制内容。已接入全局快捷键、自定义录制、权限状态及返回原应用的定向粘贴流程，实际跨应用验收仍在进行；存储策略、忽略应用、暂停持久化和清理设置已完成；登录启动的真实系统注册仍待验收。
+Paste lives in the menu bar. Its history opens as a row of cards at the top or bottom of your screen, with the source app, a preview, and the time you copied each item.
 
-现已支持简体中文、英文、日语、韩语和阿拉伯语，启动时跟随 macOS 的应用语言及首选语言列表，未匹配时回退英文。更改系统应用语言后，正常退出并重新打开 Paste 生效。阿拉伯语支持 RTL 排列及方向键操作；用户复制内容和自定义名称保持原样。详细规则与验收范围见 [国际化需求与实现](Docs/INTERNATIONALIZATION_REQUIREMENTS.md)。
+<p align="center">
+  <img src="Design/NativePreviews/recognition-cards-en.png" width="780" alt="Paste cards showing syntax-highlighted JSON, a Swift function, and a dark blue color swatch with its hex value">
+</p>
 
-完整任务及验收条件见 [开发任务清单](DEVELOPMENT_TASKS.md)。
+## What you can do with Paste
 
-已接入默认开启的 [iCloud 多设备同步](Docs/ICLOUD_SYNC_REQUIREMENTS.md)模块：新保存的文本、链接、RTF、图片、收藏和分类板支持同步，旧历史需明确合并。当前没有 Apple 开发者签名及容器配置，普通本机包显示“需要配置”，仍可本地使用。真实跨设备验收待配置完成，步骤见 [iCloud 配置与验收](Docs/ICLOUD_SYNC_SETUP.md)。[iPhone / iPad 客户端](Docs/IOS_IPADOS_REQUIREMENTS.md)仍为后续规划。
+- **Remember which app you copied it from?** Filter by app, date, or content type. Browse images and file references alongside links, plain text, and rich text. Press Space to inspect the full item.
+- **Keep a project within reach.** Drag snippets onto a pinboard, or create a Smart Pinboard that automatically collects links from a domain like `developer.apple.com`. Favorite the items you want to keep. Drag a pinboard tab to either side of another tab and release at the insertion line. Paste remembers the order of your manual and smart pinboards across restarts. Built-in tabs stay in place.
+- **Reuse a command you only run once a month.** The Commands tab picks out common Git, Go, Rust, Docker, and shell commands from any app you allow. Syntax highlighting makes flags and arguments easier to check before you paste.
+- **Inspect data without changing it.** Expand minified JSON, preview a color, or copy it as HEX, RGB, or HSL. Regular copy preserves the original text.
 
-## 界面设计
+## Get started
 
-原生界面采用通透面板、彩色卡片顶部与来源图标，设置使用侧栏及圆角分组，首次使用提供四步引导。应用使用独立的蓝紫色叠卡图标。
+Paste runs on **macOS 14 or later**. [Download the latest release](https://github.com/ChainWizard/Paste/releases/latest/download/Paste-macOS.zip) for Apple Silicon and Intel. Unzip it and move Paste.app to Applications. The current build uses an ad hoc signature and has not been notarized by Apple. macOS may block it.
 
-- [界面设计规范](Design/UI_DESIGN.md)：页面结构、尺寸、配色、动效、键盘交互及原生实现约束。
-- `Design/paste-ui.html`：可编辑的交互原型片段，供聊天预览及后续设计维护使用。
-- `Design/index.html`：可用浏览器打开的交互预览；图标加载需要联网。
-- `Design/Previews/`：浅色、深色、设置、内容预览及紧凑布局截图。
-
-原型使用示例内容，不访问真实剪贴板，不修改系统设置，不代表原生应用性能已验收。
-
-## 首版范围
-
-- 菜单栏常驻、快捷键唤起全宽横向卡片面板，支持顶部与底部。
-- 文本、链接、图片和文件引用的本地历史记录。
-- 搜索、分类、预览、收藏、删除及再次粘贴。
-- 暂停记录、应用排除、保存期限和容量管理。
-- 使用系统 Apple 账户的可选 iCloud 同步，默认开启，用户关闭后保留选择。
-
-文件引用只记录位置，不备份或修改原文件。应用自己的历史数据存放在用户 Application Support 目录中，与源代码分开。
-
-## 编译与运行
-
-使用 Xcode 26.1.1 或兼容的 Xcode 打开 `Paste.xcodeproj`，选择 Paste scheme 后运行。最低目标系统为 macOS 14。首次运行展示四步引导，完成后保持菜单栏常驻。可在 Scheme 中启用 `--show-panel` 直接查看面板，或使用 `--show-onboarding` 重新展示引导。
+To build it from source, use **Xcode 26**. The app uses SwiftUI and AppKit with no third-party dependencies.
 
 ```sh
-xcodebuild -project Paste.xcodeproj -scheme Paste -configuration Debug -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
-open build/Build/Products/Debug/Paste.app --args --show-panel
+git clone https://github.com/ChainWizard/Paste.git
+cd Paste
+open Paste.xcodeproj
 ```
 
-验证真实窗口生命周期：
+Select the **Paste** scheme, choose **My Mac**, and click **Run** in Xcode. Finish the welcome guide, copy a few items, then press **⌘R** to open your history.
+
+**Direct paste is optional.** Request Accessibility access from **Paste → Settings → General** to let Paste send a paste command to your previous app. Without access, Paste copies the selected item so you can paste it yourself with **⌘V**.
+
+<details>
+<summary>Build a local app from Terminal</summary>
+
+From the repository root, run the packaging script with a fresh output directory.
 
 ```sh
-./build/Build/Products/Debug/Paste.app/Contents/MacOS/Paste --smoke-test
+./Scripts/package-local.sh build/Local
+open build/Local/Paste.app
 ```
 
-该检查使用独立应用进程，检查面板边界、窗口复用、关闭重开及菜单暂停状态，输出 JSON 并退出。它不访问剪贴板。完整流程和多显示器视觉检查仍需继续完成。
+The script produces an ad hoc signed app and ZIP for local use. This build is not notarized and does not connect to iCloud.
 
-Release 构建将上述配置改为 `Release`。当前为本机开发版本，尚未配置分发签名和公证。构建输出位于被 Git 忽略的 `build/` 目录。
+</details>
 
-## 本地历史与核心检查
+## Keyboard shortcuts
 
-正常启动后开始记录新的文本、HTTP/HTTPS 链接、图片和文件引用。启动前及暂停期间的剪贴板内容不会补录。历史存放在 `~/Library/Application Support/Paste/`；文件引用不备份原文件。默认保留 30 天、1000 条和 500 MB 可见内容，收藏不自动过期；未上传记录受保护，可能超出本机容量，版本日志占用另计。文本最多 1 MB，图片最多 20 MB 和 4000 万像素。
+| Default | Action |
+| --- | --- |
+| **⌘R** | Show or hide Paste |
+| **⌘F** | Search, or press again to clear the search |
+| **← / →** | Select a card |
+| **⌘← / ⌘→** | Switch tabs |
+| **Space** | Preview the selected item |
+| **Return** | Paste the selection |
+| **⇧Return** | Paste as plain text |
+| **⌘1–9** | Pick one of the first nine results |
+| **⌘C** | Copy the selection and close the panel |
+| **⌘S** | Add to or remove from Favorites |
+| **Esc** | Close the preview or panel |
 
-浏览面板期间保持卡片顺序，新内容通过“显示新记录”按钮刷新，避免选择被打断。图片原件和缩略图由后台处理；删除历史不会删除用户原文件。
+The global **⌘R** shortcut can take precedence over Reload in browsers or Run in Xcode. Change or disable it in **Settings → Keyboard Shortcuts**. Upgrading preserves explicitly saved shortcuts.
 
-```sh
-swift test
-./build/Build/Products/Debug/Paste.app/Contents/MacOS/Paste --pipeline-smoke-test
-```
+## Privacy and storage
 
-核心测试使用独立的命名剪贴板和临时目录。保存退出检查使用临时历史目录、关闭真实剪贴板采集，验证排队保存完成后进程退出。验证范围与结果见 [验证记录](Docs/VALIDATION.md)。
+Paste saves history in `~/Library/Application Support/Paste/`. Search and content recognition run on your Mac. Paste recognizes commands from copied text and never runs them or reads your shell history.
 
-## 原生浏览与预览
+- **Control capture.** Pause recording from the menu bar or exclude apps in Privacy settings. Link previews are off by default. Enabling them allows Paste to contact the linked sites.
+- **Choose what stays.** Ordinary history defaults to 30 days and commands to 365 days. Both share the item and storage limits. Favorites and manually pinned items are protected from automatic cleanup. Adjust limits in **Settings → General → Advanced Storage Settings**.
+- **Keep your files in place.** Paste stores file references. Removing a clip leaves the original file intact.
+- **Use iCloud on a configured build.** Sync requires Apple signing and a CloudKit container. On configured builds, sync is on by default for new eligible items, including commands. Older history requires an explicit merge. File paths stay local. See the [iCloud setup guide](Docs/ICLOUD_SYNC_SETUP.md).
 
-- 点击卡片选择，双击或按空格预览；左右方向键选择卡片。
-- 用左右方向键选择卡片后按 `⌘C`，复制成功会自动收起面板；失败保留面板及提示。搜索框聚焦时 `⌘C` 也会退出焦点并复制所选卡片。
-- 卡片选择状态下按 `⌘⌫` 删除所选历史，保留面板并选中相邻卡片。只删除历史记录及其自有图片资源，不删除引用的原文件；搜索框聚焦时也会退出焦点并删除所选卡片。
-- 输入文字或按 `⌘F` 聚焦搜索；搜索框内按左右键会退出焦点并切换卡片，上下键返回卡片选择。`⌘A`、`⌘V`、Shift+方向键和空格保留搜索文字编辑行为。
-- 回车或粘贴按钮在辅助功能授权后向唤起前的应用发送粘贴指令；未授权时复制内容，手动回原应用按 `⌘V`。卡片右键的“复制”始终只更新剪贴板。文本和链接默认保留采集到的 RTF；开启“始终以纯文本粘贴”或使用纯文本操作时去除格式。
-- `Esc` 关闭预览或面板；预览关闭后保留卡片选择。
-- 右键卡片可以预览、复制、收藏或删除。通过菜单栏或面板“…”暂停或恢复记录，在设置“通用”删除普通历史或全部历史；清空操作需要确认。
-- 图片仅在本地生成预览；文件只保存引用，原文件失效时阻止复制并提示位置。
+## Contributing
 
-生成使用隔离样例数据的真实原生截图与交互检查：
+Paste supports English, Simplified Chinese, Japanese, Korean, and Arabic, including right-to-left layouts. Contributions to command recognition, translations, and keyboard accessibility are welcome.
 
-```sh
-./build/Build/Products/Debug/Paste.app/Contents/MacOS/Paste --ui-smoke-test /tmp/PasteNativePreviews
-```
+Run `swift test` for the core test suite. For a bug report, include your macOS version, the steps to reproduce it, and a minimal example using **sample data**. Please leave real clipboard history, credentials, and private URLs out of reports.
 
-该模式使用临时历史、关闭真实剪贴板采集，生成窗口内容截图和 `verification.json` 后退出。仓库中 `Design/NativePreviews/` 为已检查的原生样例截图；完整原生动画、中文输入法、多显示器、权限与跨应用焦点尚待后续验收。
-
-## 快捷键与直接粘贴
-
-默认使用 `⌘⇧V` 切换面板。设置 → 键盘快捷键中点击当前组合键可录制新快捷键，`Esc` 取消，支持恢复默认。新组合键注册失败时保留原设置；系统快捷键和已注册的占用会提示。其他应用的普通菜单快捷键无法统一枚举，如有冲突请更换组合键。
-
-设置 → 通用 → 粘贴项目中显示辅助功能授权入口，只有主动点击授权按钮才请求系统提示并打开相应设置页面。授权状态会在返回应用时刷新。未授权不会影响历史采集、搜索、预览和复制。
-
-直接粘贴前后会检查目标进程、启动时间、前台应用和剪贴板版本。用户切换到其他应用、目标退出、剪贴板被更新或再次唤起面板时，不继续自动粘贴。事件定向发送到原进程；“已发送粘贴指令”不代表目标应用一定接受了内容。
-
-跨应用实际使用仍需验收，详见 `DEVELOPMENT_TASKS.md` 和 `Docs/VALIDATION.md`。测试模式使用独立偏好设置，不更改日常快捷键或外观设置。
-
-## 存储与隐私设置
-
-通用 → 高级存储设置可设置保留天数（0 为不过期）、条目上限和容量上限，并显示当前内容占用估算。规则与历史使用同一个原子归档保存；写入失败时保留原规则和记录。新规则会清理普通记录时，先显示预计数量并要求确认。收藏不会自动删除，不能将上限设到低于当前收藏占用。
-
-通用 → 高级存储设置提供数据文件夹入口、清空普通历史和清空全部历史，两种清空都需要确认。文件历史只记录原路径，清理不会删除原文件。
-
-隐私页通过选择 `.app` 添加忽略应用；按应用标识去重，可以移除。排除列表只影响新的复制记录，不会删除已有历史，移除时也不会补录旧内容。暂停状态和忽略列表在重启后保留。
-
-通用页提供“登录 Mac 时启动”。开关读取系统实际状态；等待批准或注册失败会明确显示，不使用保存的布尔值冒充启用成功。若系统无法找到当前应用，请先将本机测试版放在固定位置，再尝试注册。自动化测试不改动系统登录项；实际登录启动仍待验收。
-
-
-## 本机测试包
-
-```sh
-./Scripts/package-local.sh /tmp/PasteLocalBuild
-```
-
-脚本构建 Release、复制通用 x86_64/arm64 应用、添加本机 ad-hoc 签名并验证，输出 `Paste.app` 和 `Paste.zip`。目标目录已存在应用时停止，避免覆盖使用中的版本。该签名用于本机测试，没有开发者身份签名和公证，也不具备真实 CloudKit 同步能力。iCloud 开发包请按 [专用配置步骤](Docs/ICLOUD_SYNC_SETUP.md)构建。
-
-首次打开新版 `Paste.app` 展示欢迎、快速设置、辅助功能引导和就绪四个步骤；最后点击“打开剪贴板”才保存引导完成标志。关闭未完成的引导后，下次打开会再次展示。完成后启动保持菜单栏常驻，运行中从 Finder 再次打开会显示原面板。菜单栏“使用指南…”可随时重看，也可通过菜单栏图标选择“打开剪贴板”，或按 `⌘⇧V`。应用常驻菜单栏，不显示 Dock 图标。先退出其他开发版本，避免快捷键同时占用。只有需要直接粘贴时才在设置 → 通用中配置辅助功能权限；历史与重新复制不依赖该权限。
-
-实际系统验收步骤见 [手动验收](Docs/MANUAL_ACCEPTANCE.md)，测量方法、冷启动成本和压力内存边界见 [性能记录](Docs/PERFORMANCE.md)。自动化测试通过不代表所有真实应用与系统场景已验收。
-
-原始应用图标由 `Scripts/generate-icon.swift` 直接绘制，可生成标准 iconset 后使用系统 `iconutil -c icns` 转换。
-
-
-## 面板位置与动效
-
-设置 → 通用 → 面板外观 → 面板位置可选底部或顶部，默认底部，重启保留。面板铺满鼠标所在屏幕的宽度；底部覆盖 Dock，顶部避让菜单栏。底部面板从下向上推入，顶部面板从上向下推入；关闭沿对应方向滑出。系统开启减少动态效果时即时显示、隐藏。
-
-
-### 2026-11-12 本地对标更新
-
-- 面板贴物理屏幕底边并覆盖 Dock，原生玻璃背景，来源应用色卡片及图片棋盘格。
-- 设置可选择直接粘贴或只复制；⌘1–9 使用当前结果前九项。
-- 分类板：顶部 + 创建；拖入卡片，右键编辑名称 / 颜色 / 顺序；卡片右键固定或移出。⌘← / → 切换。
-- ⌘N 新建纯文本，⇧⌘N 新分类板；卡片右键编辑或重命名。筛选支持类型、来源、今天 / 昨天 / 本周。
-- 升级前先退出旧版。历史格式升级为 2，自动保留一次 history-v1-backup.json。新格式不可由旧版编辑。
-
-此版本仍非完整功能对等：批量 / 顺序粘贴、屏幕共享隐藏、富文本编辑器与本机 MCP 等进度见 DEVELOPMENT_TASKS.md 的 R01–R12。
-
-
-### 设置与点击外部隐藏
-
-设置使用通用、隐私、键盘快捷键三类侧栏。通用提供启动、音效、粘贴方式、纯文本输出、历史保留滑杆；原来的面板外观与存储选项收进展开区。隐私提供机密 / 瞬时过滤、应用排除与默认关闭的链接预览。快捷键页可以修改唤起、分类板切换和快速 / 纯文本粘贴修饰键。
-
-点击面板外自动收起，点击卡片、搜索、预览、菜单或编辑弹窗时保留。搜索默认显示图标，点击或 ⌘F 展开；右侧“…”提供设置、新文本、定时暂停、使用指南、隐藏与退出。暂停支持 15 / 30 分钟及 1 / 3 / 8 小时，到期恢复，重启后按保存的截止时间处理。
-
-文本采集保留最多 1 MB 的 RTF 格式，重新复制时同时写入纯文本和 RTF；默认 Shift+Return、Shift+⌘1–9 或卡片“粘贴为纯文本”去除格式。现有编辑器仍为纯文本，编辑保存后移除旧 RTF。链接预览开启后才访问对应网址，失败回退到本地地址信息；预览缓存仅驻留内存。
-
-
-### Liquid Glass 面板
-
-macOS 26 及以上使用系统原生 Liquid Glass 标准样式；旧系统回退到原生模糊材质。面板保持全宽贴底、上下边缘滑入、点击外部隐藏。玻璃透色与边缘效果由系统合成，会随背景和系统辅助功能偏好变化。
-
-
-### 参考界面重排
-
-面板、正方形卡片、展开搜索、菜单、通用 / 隐私 / 键盘设置和四步引导按本机参考应用重新对齐。图片尺寸浮在图片底部；文本卡片与预览保留 RTF 字体和底色。收藏入口位于卡片右键“固定到”及搜索筛选中，数字角标在按住快速粘贴修饰键时显示。快捷键录制框的 × 会真实停用对应快捷键，重启保留；重新录制可启用。
-
-打包目录现在生成 BUILD-INFO.txt；应用的“关于 Paste”显示相同的源码提交号、构建时间及应用路径。多个测试版本并存时以这些信息判断，不依赖 Finder 文件夹日期。
-
-
-### 本地内容识别与智能分类板
-
-已支持色值卡片、代码高亮、无损 JSON 格式化 / 压缩及域名识别，默认复制保持原文。搜索筛选支持颜色、代码和 JSON；顶部“＋”右键或搜索筛选菜单可创建智能分类板，按基础类型、颜色、代码、JSON 或网站自动汇总历史。智能匹配不自动收藏，不延长保存期限。用法、输入范围、v4 迁移及同步兼容见 [内容识别说明](Docs/CONTENT_RECOGNITION.md)。
-
-
-### 鼠标滚轮浏览
-
-鼠标停留在历史卡片区域时，普通鼠标的上下滚轮可左右浏览卡片，方向遵循系统自然滚动设置，到两端自动停止。滚动不改变当前选中卡片。触控板 / Magic Mouse 的精确手势和原生横向滚轮继续交给系统；搜索、分类栏、预览窗口及系统修饰键手势不转换。
-
-
-### 分类标签拖动排序
-
-按住自己创建的分类标签，拖到另一个标签的左侧或右侧，按插入指示线松手即可调整位置。普通分类与智能分类均支持，顺序自动保存，重启后保留；拖动开始或取消不写入排序。剪贴板和收藏入口保持固定，卡片拖入手动分类的原有行为保留。RTL 界面按实际左右方向显示插入位置。
+Project notes are currently in Chinese. Explore the [roadmap](DEVELOPMENT_TASKS.md), [content recognition rules](Docs/CONTENT_RECOGNITION.md), [interface guidelines](Design/UI_DESIGN.md), and [manual test guide](Docs/MANUAL_ACCEPTANCE.md).

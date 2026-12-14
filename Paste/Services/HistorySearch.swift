@@ -66,13 +66,13 @@ actor HistorySearchIndex {
         return Dictionary(uniqueKeysWithValues: entries.map { ($0.id, document(for: $0).analysis) })
     }
     func filter(_ entries: [ClipboardEntry], order: [UUID]?, query: String,
-                favoritesOnly: Bool, kind: String, rule: SmartRule? = nil) throws -> [ClipboardEntry] {
+                favoritesOnly: Bool, kind: String, rule: SmartRule? = nil, commandsOnly: Bool = false) throws -> [ClipboardEntry] {
         let tokens = query.split(whereSeparator: \.isWhitespace).map { SearchDocument.normalized(String($0)) }
         var result: [ClipboardEntry] = []
         for entry in HistorySearch.ordered(entries, order: order) {
             try Task.checkCancellation()
             let document = document(for: entry)
-            guard (!favoritesOnly || entry.isFavorite), document.analysis.matches(kind, entry: entry), rule?.matches(entry, analysis: document.analysis) != false else { continue }
+            guard !commandsOnly || document.analysis.command != nil, (!favoritesOnly || entry.isFavorite), document.analysis.matches(kind, entry: entry), rule?.matches(entry, analysis: document.analysis) != false else { continue }
             if tokens.isEmpty || document.matches(tokens) { result.append(entry) }
         }
         return result

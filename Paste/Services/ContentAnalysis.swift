@@ -80,10 +80,12 @@ struct ContentAnalysis: Equatable, Sendable {
     var isJSON = false
     var invalidJSON = false
     var codeLanguage: String?
+    var command: String?
     var domain: String?
     var title: String? {
         if color != nil { return L("色值") }
         if isJSON { return "JSON" }
+        if let command { return L("命令") + " · " + command }
         if let codeLanguage { return L("代码") + " · " + codeLanguage }
         if invalidColor { return L("疑似色值") }
         return nil
@@ -109,6 +111,11 @@ enum ContentAnalyzer {
         }
         if entry.text.utf8.count <= maximumJSONBytes, validJSON(entry.text) {
             result.isJSON = true; result.codeLanguage = "JSON"; return result
+        }
+        if let command = CommandDetector.tool(in: entry.text) {
+            result.command = command
+            result.codeLanguage = "Shell"
+            return result
         }
         result.invalidJSON = entry.text.utf8.count <= maximumJSONBytes && matches(#"^(?:\{\s*"|\[\s*")"#, sample)
         let patterns: [(String, String)] = [

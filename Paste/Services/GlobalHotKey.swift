@@ -5,9 +5,15 @@ struct KeyboardShortcut: Codable, Equatable, Sendable {
     var keyCode: UInt32
     var modifiers: UInt32
     var keyLabel: String
-    static let standard = KeyboardShortcut(keyCode: 9, modifiers: UInt32(cmdKey | shiftKey), keyLabel: "V")
+    static let standard = KeyboardShortcut(keyCode: UInt32(kVK_ANSI_R), modifiers: UInt32(cmdKey), keyLabel: "R")
     static let nextBoard = KeyboardShortcut(keyCode: 124, modifiers: UInt32(cmdKey), keyLabel: "→")
     static let previousBoard = KeyboardShortcut(keyCode: 123, modifiers: UInt32(cmdKey), keyLabel: "←")
+    static let favorite = KeyboardShortcut(keyCode: 1, modifiers: UInt32(cmdKey), keyLabel: "S")
+    static let search = KeyboardShortcut(keyCode: 3, modifiers: UInt32(cmdKey), keyLabel: "F")
+    static let copy = KeyboardShortcut(keyCode: 8, modifiers: UInt32(cmdKey), keyLabel: "C")
+    static let delete = KeyboardShortcut(keyCode: 51, modifiers: UInt32(cmdKey), keyLabel: "⌫")
+    static let newText = KeyboardShortcut(keyCode: 45, modifiers: UInt32(cmdKey), keyLabel: "N")
+    static let newBoard = KeyboardShortcut(keyCode: 45, modifiers: UInt32(cmdKey | shiftKey), keyLabel: "N")
     func matches(_ event: NSEvent) -> Bool {
         let candidate = Self.from(event)
         return candidate.keyCode == keyCode && candidate.modifiers == modifiers
@@ -26,10 +32,43 @@ struct KeyboardShortcut: Codable, Equatable, Sendable {
         for (flag, carbon) in [(NSEvent.ModifierFlags.command, cmdKey), (.control, controlKey), (.option, optionKey), (.shift, shiftKey)] {
             if event.modifierFlags.contains(flag) { modifiers |= UInt32(carbon) }
         }
-        let special: [UInt16: String] = [49: "Space", 36: "↩", 48: "⇥", 51: "⌫", 123: "←", 124: "→", 125: "↓", 126: "↑",
+        let special: [UInt16: String] = [49: "Space", 36: "↩", 48: "⇥", 51: "⌫", 117: "⌦", 123: "←", 124: "→", 125: "↓", 126: "↑",
             122: "F1", 120: "F2", 99: "F3", 118: "F4", 96: "F5", 97: "F6", 98: "F7", 100: "F8", 101: "F9", 109: "F10", 103: "F11", 111: "F12"]
         return KeyboardShortcut(keyCode: UInt32(event.keyCode), modifiers: modifiers,
                                 keyLabel: special[event.keyCode] ?? (event.charactersIgnoringModifiers ?? "").uppercased())
+    }
+}
+
+enum PanelShortcutAction: String, CaseIterable, Sendable {
+    case nextBoard, previousBoard, favorite, search, copy, delete, newText, newBoard
+
+    var defaultShortcut: KeyboardShortcut {
+        switch self {
+        case .nextBoard: .nextBoard
+        case .previousBoard: .previousBoard
+        case .favorite: .favorite
+        case .search: .search
+        case .copy: .copy
+        case .delete: .delete
+        case .newText: .newText
+        case .newBoard: .newBoard
+        }
+    }
+
+    var shortcutKey: String {
+        switch self {
+        case .nextBoard: "nextBoardShortcut"
+        case .previousBoard: "previousBoardShortcut"
+        default: "panelShortcut.\(rawValue)"
+        }
+    }
+
+    var enabledKey: String {
+        switch self {
+        case .nextBoard: "nextBoardShortcutEnabled"
+        case .previousBoard: "previousBoardShortcutEnabled"
+        default: "panelShortcutEnabled.\(rawValue)"
+        }
     }
 }
 

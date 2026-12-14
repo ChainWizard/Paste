@@ -19,8 +19,10 @@ final class AppState: ObservableObject {
     @Published private(set) var pauseUntil: Date? { didSet { defaults.set(pauseUntil, forKey: "pauseUntil") } }
     private var pauseTimer: Timer?
     @Published private(set) var shortcutEnabled: Bool
-    @Published private(set) var nextBoardShortcutEnabled: Bool
-    @Published private(set) var previousBoardShortcutEnabled: Bool
+    @Published private(set) var panelShortcuts: [PanelShortcutAction: KeyboardShortcut]
+    @Published private(set) var panelShortcutsEnabled: [PanelShortcutAction: Bool]
+    var nextBoardShortcutEnabled: Bool { isPanelShortcutEnabled(.nextBoard) }
+    var previousBoardShortcutEnabled: Bool { isPanelShortcutEnabled(.previousBoard) }
     @Published var settingsSection = "general"
     @Published var linkPreviewsEnabled: Bool { didSet { defaults.set(linkPreviewsEnabled, forKey: "linkPreviewsEnabled") } }
     var canFetchLinkPreviews: Bool { linkPreviewsEnabled && allowsSystemChanges }
@@ -30,15 +32,27 @@ final class AppState: ObservableObject {
     @Published var ignoreTransient: Bool { didSet { defaults.set(ignoreTransient, forKey: "ignoreTransient"); monitor?.ignoreTransient = ignoreTransient } }
     @Published var quickPasteModifier: PasteModifier { didSet { defaults.set(quickPasteModifier.rawValue, forKey: "quickPasteModifier") } }
     @Published var plainTextModifier: PasteModifier { didSet { defaults.set(plainTextModifier.rawValue, forKey: "plainTextModifier") } }
-    @Published private(set) var nextBoardShortcut: KeyboardShortcut
-    @Published private(set) var previousBoardShortcut: KeyboardShortcut
+    var nextBoardShortcut: KeyboardShortcut { panelShortcut(for: .nextBoard) }
+    var previousBoardShortcut: KeyboardShortcut { panelShortcut(for: .previousBoard) }
     @Published var searchExpanded = false
     @Published var searchFocused = false
     @Published var showQuickNumbers = false
     @Published var query = "" { didSet { refreshSearch(debounce: true) } }
     @Published var favoritesOnly = false { didSet { refreshSearch() } }
     @Published private(set) var pinboards: [Pinboard] = []
-    @Published var selectedPinboardID: UUID? { didSet { refreshSearch() } }
+    private enum Scope: Equatable { case history, commands, board(UUID) }
+    @Published private var scope = Scope.history { didSet { refreshSearch() } }
+    var selectedPinboardID: UUID? {
+        if case .board(let id) = scope { return id }
+        return nil
+    }
+    var commandsOnly: Bool { scope == .commands }
+    @Published var showCommands: Bool {
+        didSet {
+            defaults.set(showCommands, forKey: "showCommands")
+            if !showCommands && commandsOnly { selectScope() }
+        }
+    }
     @Published var sourceFilter: String? { didSet { refreshSearch() } }
     @Published var dateFilter = "anyTime" { didSet { refreshSearch() } }
     @Published var smartBoardEditor: Pinboard?
@@ -114,10 +128,15 @@ final class AppState: ObservableObject {
         self.allowsSystemChanges = allowsSystemChanges
         loginItem = LoginItemController(readOnly: !allowsSystemChanges)
         self.defaults = defaults
+        showCommands = defaults.object(forKey: "showCommands") as? Bool ?? true
         self.observesClipboard = observesClipboard
         shortcutEnabled = defaults.object(forKey: "shortcutEnabled") as? Bool ?? true
-        nextBoardShortcutEnabled = defaults.object(forKey: "nextBoardShortcutEnabled") as? Bool ?? true
-        previousBoardShortcutEnabled = defaults.object(forKey: "previousBoardShortcutEnabled") as? Bool ?? true
+        panelShortcuts = Dictionary(uniqueKeysWithValues: PanelShortcutAction.allCases.map {
+            ($0, Self.savedShortcut(defaults, key: $0.shortcutKey, fallback: $0.defaultShortcut))
+        })
+        panelShortcutsEnabled = Dictionary(uniqueKeysWithValues: PanelShortcutAction.allCases.map {
+            ($0, defaults.object(forKey: $0.enabledKey) as? Bool ?? true)
+        })
         linkPreviewsEnabled = defaults.bool(forKey: "linkPreviewsEnabled")
         soundEffects = defaults.object(forKey: "soundEffects") as? Bool ?? false
         alwaysPlainText = defaults.object(forKey: "alwaysPlainText") as? Bool ?? false
@@ -125,8 +144,6 @@ final class AppState: ObservableObject {
         ignoreTransient = defaults.object(forKey: "ignoreTransient") as? Bool ?? true
         quickPasteModifier = PasteModifier(rawValue: defaults.string(forKey: "quickPasteModifier") ?? "") ?? .command
         plainTextModifier = PasteModifier(rawValue: defaults.string(forKey: "plainTextModifier") ?? "") ?? .shift
-        nextBoardShortcut = Self.savedShortcut(defaults, key: "nextBoardShortcut", fallback: .nextBoard)
-        previousBoardShortcut = Self.savedShortcut(defaults, key: "previousBoardShortcut", fallback: .previousBoard)
         pauseUntil = defaults.object(forKey: "pauseUntil") as? Date
         copyOnly = defaults.bool(forKey: "copyOnly")
         isPaused = defaults.bool(forKey: "capturePaused")
@@ -150,29 +167,58 @@ final class AppState: ObservableObject {
         guard let data = defaults.data(forKey: key), let value = try? JSONDecoder().decode(KeyboardShortcut.self, from: data), value.isValid else { return fallback }
         return value
     }
-    func setBoardShortcut(_ value: KeyboardShortcut, forward: Bool) {
-        guard value.isValid, value != shortcut, value != (forward ? previousBoardShortcut : nextBoardShortcut) else {
+    func panelShortcut(for action: PanelShortcutAction) -> KeyboardShortcut {
+        panelShortcuts[action] ?? action.defaultShortcut
+    }
+    func isPanelShortcutEnabled(_ action: PanelShortcutAction) -> Bool {
+        panelShortcutsEnabled[action] ?? true
+    }
+    func matchesPanelShortcut(_ action: PanelShortcutAction, event: NSEvent) -> Bool {
+        guard isPanelShortcutEnabled(action) else { return false }
+        let assigned = panelShortcut(for: action)
+        if assigned.matches(event) { return true }
+        // Forward Delete (keyCode 117) also triggers a Backspace (keyCode 51) delete shortcut.
+        if action == .delete && assigned.keyCode == 51 {
+            let candidate = KeyboardShortcut.from(event)
+            return candidate.keyCode == 117 && candidate.modifiers == assigned.modifiers
+        }
+        return false
+    }
+    func setPanelShortcut(_ value: KeyboardShortcut, for action: PanelShortcutAction) {
+        let conflictsGlobal = shortcutEnabled && value == shortcut
+        let conflictsPanel = PanelShortcutAction.allCases.contains { other in
+            other != action && isPanelShortcutEnabled(other) && panelShortcut(for: other) == value
+        }
+        guard value.isValid, !conflictsGlobal, !conflictsPanel else {
             settingsMessage = L("这个快捷键无效或已被占用。"); return
         }
-        if forward { nextBoardShortcut = value; nextBoardShortcutEnabled = true }
-        else { previousBoardShortcut = value; previousBoardShortcutEnabled = true }
-        defaults.set(true, forKey: forward ? "nextBoardShortcutEnabled" : "previousBoardShortcutEnabled")
-        defaults.set(try? JSONEncoder().encode(value), forKey: forward ? "nextBoardShortcut" : "previousBoardShortcut")
+        panelShortcuts[action] = value
+        panelShortcutsEnabled[action] = true
+        defaults.set(true, forKey: action.enabledKey)
+        defaults.set(try? JSONEncoder().encode(value), forKey: action.shortcutKey)
         settingsMessage = nil
+    }
+    func clearPanelShortcut(_ action: PanelShortcutAction) {
+        panelShortcutsEnabled[action] = false
+        defaults.set(false, forKey: action.enabledKey)
+    }
+    func setBoardShortcut(_ value: KeyboardShortcut, forward: Bool) {
+        setPanelShortcut(value, for: forward ? .nextBoard : .previousBoard)
     }
     func clearShortcut() {
         globalHotKey?.suspend(); shortcutRegistered = false; shortcutEnabled = false; shortcutError = nil
         defaults.set(false, forKey: "shortcutEnabled")
     }
     func clearBoardShortcut(forward: Bool) {
-        if forward { nextBoardShortcutEnabled = false } else { previousBoardShortcutEnabled = false }
-        defaults.set(false, forKey: forward ? "nextBoardShortcutEnabled" : "previousBoardShortcutEnabled")
+        clearPanelShortcut(forward ? .nextBoard : .previousBoard)
     }
     func resetPanelShortcuts() {
-        nextBoardShortcutEnabled = true; previousBoardShortcutEnabled = true
-        defaults.removeObject(forKey: "nextBoardShortcutEnabled"); defaults.removeObject(forKey: "previousBoardShortcutEnabled")
-        nextBoardShortcut = .nextBoard; previousBoardShortcut = .previousBoard
-        defaults.removeObject(forKey: "nextBoardShortcut"); defaults.removeObject(forKey: "previousBoardShortcut")
+        for action in PanelShortcutAction.allCases {
+            panelShortcuts[action] = action.defaultShortcut
+            panelShortcutsEnabled[action] = true
+            defaults.removeObject(forKey: action.shortcutKey)
+            defaults.removeObject(forKey: action.enabledKey)
+        }
         quickPasteModifier = .command; plainTextModifier = .shift
         setShortcut(.standard)
     }
@@ -222,12 +268,12 @@ final class AppState: ObservableObject {
         }
         let order = rule == nil ? (board?.order ?? visibleOrder) : visibleOrder
         let query = query
-        let favorites = favoritesOnly, kind = contentFilter
+        let favorites = favoritesOnly, kind = contentFilter, commands = commandsOnly
         indexingTask = Task(priority: .utility) { [weak self, searchIndex] in
             guard let analysis = try? await searchIndex.analyze(allEntries), !Task.isCancelled, let self, generation == self.searchGeneration else { return }
             self.analyses = analysis
         }
-        if rule == nil && !["color", "code", "json"].contains(kind) && query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+        if !commands && rule == nil && !["color", "code", "json"].contains(kind) && query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             setSearchResults(HistorySearch.filter(entries, order: order, query: "", favoritesOnly: favorites, kind: kind))
             isSearching = false
             return
@@ -237,7 +283,7 @@ final class AppState: ObservableObject {
             if debounce { try? await Task.sleep(for: .milliseconds(100)) }
             guard !Task.isCancelled else { return }
             guard let searchIndex = self?.searchIndex else { return }
-            guard let result = try? await searchIndex.filter(entries, order: order, query: query, favoritesOnly: favorites, kind: kind, rule: rule) else { return }
+            guard let result = try? await searchIndex.filter(entries, order: order, query: query, favoritesOnly: favorites, kind: kind, rule: rule, commandsOnly: commands) else { return }
             guard !Task.isCancelled, let self, generation == self.searchGeneration else { return }
             self.setSearchResults(result)
             self.isSearching = false
@@ -338,7 +384,7 @@ final class AppState: ObservableObject {
     private func apply(_ snapshot: HistorySnapshot) {
         guard snapshot.revision > revision else { return }
         pinboards = snapshot.pinboards
-        if let id = selectedPinboardID, !pinboards.contains(where: { $0.id == id }) { selectedPinboardID = nil }
+        if let id = selectedPinboardID, !pinboards.contains(where: { $0.id == id }) { scope = .history }
         entries = snapshot.entries
         policy = snapshot.policy
         revision = snapshot.revision
@@ -362,12 +408,21 @@ final class AppState: ObservableObject {
     }
 
     func selectScope(_ id: UUID? = nil, favorites: Bool = false) {
-        favoritesOnly = favorites; selectedPinboardID = id
+        setScope(id.map(Scope.board) ?? .history, favorites: favorites)
+    }
+    func selectCommands() {
+        if showCommands { setScope(.commands) }
+    }
+    private func setScope(_ target: Scope, favorites: Bool = false) {
+        if favoritesOnly != favorites { favoritesOnly = favorites }
+        scope = target
     }
     func cycleScope(by offset: Int) {
-        let scopes: [UUID?] = [nil] + pinboards.map { Optional($0.id) }
-        let index = scopes.firstIndex(of: selectedPinboardID) ?? 0
-        selectScope(scopes[(index + offset + scopes.count) % scopes.count])
+        let tabs: [(Scope, Bool)] = [(.history, false)] + (showCommands ? [(.commands, false)] : [])
+            + [(.history, true)] + pinboards.map { (.board($0.id), false) }
+        let index = tabs.firstIndex { $0.0 == scope && ($0.0 != .history || $0.1 == favoritesOnly) } ?? 0
+        let tab = tabs[(index + offset + tabs.count) % tabs.count]
+        setScope(tab.0, favorites: tab.1)
     }
     func beginSmartBoardCreation() {
         message = nil
@@ -456,8 +511,13 @@ final class AppState: ObservableObject {
         submit({ [repository] in try await repository.rename(entry.id, title: title) }, onSuccess: { [weak self] in self?.renameEntry = nil })
     }
 
-    func toggleFavorite(_ entry: ClipboardEntry) {
-        submit { [repository] in try await repository.toggleFavorite(entry.id) }
+    func toggleFavorite(_ entry: ClipboardEntry, feedback: Bool = false) {
+        let willFavorite = !entry.isFavorite
+        submit({ [repository] in try await repository.toggleFavorite(entry.id) }, onSuccess: { [weak self] in
+            guard feedback, let self else { return }
+            self.playFeedback()
+            self.message = willFavorite ? L("已保存到收藏，不会随时间自动清理。") : L("已移出收藏。")
+        })
     }
     func remove(_ entry: ClipboardEntry) {
         guard removingIDs.insert(entry.id).inserted else { return }

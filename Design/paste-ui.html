@@ -219,7 +219,7 @@
       <div class="p-note"><div class="p-note-date">2026年11月10日 09:38</div><h2>留一点空间给思考</h2><p id="p-note-content">把今天的想法收在这里。
 需要的内容，随手就能找回来。</p></div>
     </div>
-    <button class="p-launch cursor-interaction" data-action="toggle-panel" hidden><i data-lucide="clipboard" aria-hidden="true">▣</i> 打开剪贴板 <kbd>⌘⇧V</kbd></button>
+    <button class="p-launch cursor-interaction" data-action="toggle-panel" hidden><i data-lucide="clipboard" aria-hidden="true">▣</i> 打开剪贴板 <kbd>⌘R</kbd></button>
     <section class="p-panel" aria-label="剪贴板历史面板">
       <header class="p-header">
         <div class="p-brand"><span class="p-brand-icon"><i data-lucide="clipboard" aria-hidden="true">▣</i></span>Paste</div>
@@ -371,7 +371,7 @@
     const tab=state.settingsTab;
     $$('[data-settings-tab]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.settingsTab===tab)));
     let html='';
-    if(tab==='general') html=`<h2>通用</h2><div class="p-settings-intro">让 Paste 自然融入你的工作习惯。</div><div class="p-setting-group">${row('打开剪贴板','<button class="p-shortcut cursor-interaction" data-action="shortcut" aria-label="修改唤起快捷键">⌘ ⇧ V</button>')}${row('登录时启动',toggle('login','登录时启动'))}${row('剪贴板记录',toggle('recording','剪贴板记录'),'暂停后，历史内容依然可以使用。')}</div><div class="p-settings-foot">面板打开后，输入即可搜索，回车即可粘贴。</div>`;
+    if(tab==='general') html=`<h2>通用</h2><div class="p-settings-intro">让 Paste 自然融入你的工作习惯。</div><div class="p-setting-group">${row('打开剪贴板','<button class="p-shortcut cursor-interaction" data-action="shortcut" aria-label="修改唤起快捷键">⌘ R</button>')}${row('登录时启动',toggle('login','登录时启动'))}${row('剪贴板记录',toggle('recording','剪贴板记录'),'暂停后，历史内容依然可以使用。')}</div><div class="p-settings-foot">面板打开后，输入即可搜索，回车即可粘贴。</div>`;
     if(tab==='storage') html=`<h2>存储</h2><div class="p-settings-intro">留住需要的内容，自动整理其余历史。</div><div class="p-setting-group">${row('历史保留时间',choice('retention','历史保留时间',[['7','7 天'],['30','30 天'],['90','90 天'],['0','永久保留']]))}${row('内容容量上限',choice('capacity','内容容量上限',[['100','100 MB'],['500','500 MB'],['1000','1 GB']]))}${row('收藏内容','<span style="color:var(--paste-subtle);font-size:11px">不自动过期</span>')}</div><div class="p-storage"><div class="p-storage-header"><span>本机内容占用</span><span>12.8 MB / ${state.capacity==='1000'?'1 GB':state.capacity+' MB'}</span></div><div class="p-storage-track" aria-label="示例存储占用"><div class="p-storage-used" style="width:${Math.min(100,12.8/Number(state.capacity)*100)}%"></div></div></div><div class="p-settings-actions"><button class="p-text-button p-danger cursor-interaction" data-action="clear">清空普通历史…</button></div>`;
     if(tab==='privacy') html=`<h2>隐私</h2><div class="p-settings-intro">所有历史仅保存在这台 Mac。</div><div class="p-setting-group">${row('跳过可识别的敏感内容',toggle('ignorePassword','跳过可识别的敏感内容'),'无法保证识别所有密码或敏感信息。')}${row('忽略终端应用',toggle('ignoreTerminal','忽略终端应用'),'仅影响之后复制的内容。')}${row('忽略的应用','<button class="p-text-button cursor-interaction" data-action="add-app">添加…</button>','1Password、密码管理器')}</div><div class="p-settings-foot">原型中的开关只演示界面，不修改系统设置。</div>`;
     if(tab==='appearance') html=`<h2>外观</h2><div class="p-settings-intro">安静、清晰，跟随你的 Mac。</div><div class="p-setting-group">${row('颜色模式',choice('appearance','颜色模式',[['system','跟随系统'],['light','浅色'],['dark','深色']]))}${row('面板动画','<span style="color:var(--paste-subtle);font-size:11px">轻柔滑入</span>')}${row('减少动态效果','<span style="color:var(--paste-subtle);font-size:11px">跟随系统</span>')}</div><div class="p-settings-foot">只在有助于理解状态变化时使用动效。</div>`;
@@ -417,8 +417,8 @@
     if(recorder && (event.metaKey||event.ctrlKey||event.altKey) && !['Meta','Control','Alt','Shift'].includes(event.key)) {
       event.preventDefault();recorder.textContent=`${event.ctrlKey?'⌃ ':''}${event.altKey?'⌥ ':''}${event.shiftKey?'⇧ ':''}${event.metaKey?'⌘ ':''}${event.key.toUpperCase()}`;delete recorder.dataset.recording;toast('快捷键外观已更新 · 演示');return;
     }
-    if(event.key==='Escape') { if(recorder){delete recorder.dataset.recording;recorder.textContent='⌘ ⇧ V';event.preventDefault();return;} if($('dialog[open]'))return; if(open){event.preventDefault();togglePanel(false);} return; }
-    if((event.metaKey||event.ctrlKey)&&event.shiftKey&&event.key.toLowerCase()==='v'){event.preventDefault();togglePanel();return;}
+    if(event.key==='Escape') { if(recorder){delete recorder.dataset.recording;recorder.textContent='⌘ R';event.preventDefault();return;} if($('dialog[open]'))return; if(open){event.preventDefault();togglePanel(false);} return; }
+    if(event.metaKey&&!event.ctrlKey&&!event.altKey&&!event.shiftKey&&event.key.toLowerCase()==='r'){event.preventDefault();togglePanel();return;}
     if($('dialog[open]')){if($('#p-preview').open&&event.key==='Enter'&&!event.target.closest('button')){event.preventDefault();paste();}return;}
     if(!open)return;
     const typing=event.target.matches('input,textarea,select');

@@ -120,8 +120,9 @@ struct SelectableTextView: NSViewRepresentable {
     let text: String
     var richTextData: Data? = nil
     var code = false
+    var shell = false
     func makeCoordinator() -> Coordinator { Coordinator() }
-    final class Coordinator { var text: String?; var richTextData: Data?; var code = false }
+    final class Coordinator { var text: String?; var richTextData: Data?; var code = false; var shell = false }
     func makeNSView(context: Context) -> NSScrollView {
         let scroll = NSScrollView()
         scroll.hasVerticalScroller = true
@@ -146,13 +147,13 @@ struct SelectableTextView: NSViewRepresentable {
     }
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         guard let view = scroll.documentView as? NSTextView,
-              context.coordinator.text != text || context.coordinator.richTextData != richTextData || context.coordinator.code != code else { return }
-        context.coordinator.text = text; context.coordinator.richTextData = richTextData; context.coordinator.code = code
+              context.coordinator.text != text || context.coordinator.richTextData != richTextData || context.coordinator.code != code || context.coordinator.shell != shell else { return }
+        context.coordinator.text = text; context.coordinator.richTextData = richTextData; context.coordinator.code = code; context.coordinator.shell = shell
         view.baseWritingDirection = code ? .leftToRight : .natural
         view.alignment = code ? .left : .natural
         var attributes: NSDictionary?
         if code {
-            view.isRichText = true; view.textStorage?.setAttributedString(CodeHighlight.attributed(text, size: 13))
+            view.isRichText = true; view.textStorage?.setAttributedString(CodeHighlight.attributed(text, size: 13, shell: shell))
             view.backgroundColor = .textBackgroundColor
         } else if let data = richTextData, let value = try? NSAttributedString(data: data, options: [.documentType: NSAttributedString.DocumentType.rtf], documentAttributes: &attributes) {
             view.isRichText = true

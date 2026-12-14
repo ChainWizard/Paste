@@ -270,7 +270,7 @@ enum NativeUITest {
         try await Task.sleep(for: .milliseconds(200))
         expect(state.entries.count == 5, "cancel clear preserves entries")
         state.query = "完整 English"
-        try await Task.sleep(for: .milliseconds(300))
+        for _ in 0..<100 { if !state.isSearching { break }; try await Task.sleep(for: .milliseconds(20)) }
         expect(state.filteredEntries.count == 1 && state.filteredEntries.first?.kind == .text, "multi-token search")
         state.query = "not-found"
         try await Task.sleep(for: .milliseconds(300))
@@ -296,7 +296,7 @@ enum NativeUITest {
         failures += try await checkRecognition(output: output)
         failures += try await NativeSettingsTest.run()
         failures += try await checkPanelInteractions(output: output)
-        let report: [String: Any] = ["passed": failures.isEmpty, "failures": failures, "fixtureOnly": true, "checks": 146, "language": L10n.language, "rightToLeft": L10n.isRTL, "screens": NSScreen.screens.count, "accessibilityGranted": state.accessibilityGranted]
+        let report: [String: Any] = ["passed": failures.isEmpty, "failures": failures, "fixtureOnly": true, "checks": 162, "language": L10n.language, "rightToLeft": L10n.isRTL, "screens": NSScreen.screens.count, "accessibilityGranted": state.accessibilityGranted]
         let data = try JSONSerialization.data(withJSONObject: report, options: [.prettyPrinted, .sortedKeys])
         try data.write(to: output.appendingPathComponent("verification.json"))
         print(String(data: data, encoding: .utf8)!)
@@ -396,7 +396,7 @@ enum NativeUITest {
         var failures: [String] = []
         func expect(_ value: Bool, _ name: String) { if !value { failures.append(name) } }
         state.start(); await state.waitForPendingOperations()
-        let samples = ["#021322", "#02132", "func greet() {\n    print(\"Hello\")\n}", #"{"id":9007199254740993,"active":true,"items":[1,2]}"#, "https://docs.example.com/path"]
+        let samples = ["#021322", "#02132", "func greet() {\n    print(\"Hello\")\n}", #"{"id":9007199254740993,"active":true,"items":[1,2]}"#, "https://docs.example.com/path", "GOOS=linux go build -o app", "git status", "cargo build --release"]
         for text in samples { state.receive(ClipboardCapture(content: .text(text), source: CaptureSource(name: "Recognition", bundleID: nil))) }
         await state.waitForPendingOperations()
         for _ in 0..<100 { if state.analyses.count == samples.count { break }; try await Task.sleep(for: .milliseconds(20)) }
@@ -407,6 +407,36 @@ enum NativeUITest {
         controller.show(animated: false)
         try await Task.sleep(for: .milliseconds(200))
         try render(controller.panel, to: output.appendingPathComponent("recognition-cards.png"))
+        state.cycleScope(by: 1)
+        for _ in 0..<50 { if !state.isSearching { break }; try await Task.sleep(for: .milliseconds(20)) }
+        expect(state.commandsOnly && state.filteredEntries.count == 3, "commands follows history and includes existing commands")
+        try await Task.sleep(for: .milliseconds(200))
+        try render(controller.panel, to: output.appendingPathComponent("commands.png"))
+        if let command = state.filteredEntries.first(where: { $0.text == samples[7] }) {
+            state.copy(command)
+            for _ in 0..<50 { if !state.isCopying { break }; try await Task.sleep(for: .milliseconds(20)) }
+            expect(clipboard.string(forType: .string) == samples[7], "command copy preserves flags")
+            let styled = CodeHighlight.attributed(command.text, size: 13, shell: true)
+            let colors = [0, 6, 12].compactMap { styled.attribute(.foregroundColor, at: $0, effectiveRange: nil) as? NSColor }
+            expect(styled.string == command.text && Set(colors).count == 3, "tool, verb and option use distinct colors")
+            let commentStyled = CodeHighlight.attributed("# example comment\nkubectl get pods", size: 13, shell: true)
+            let hashColor = commentStyled.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor
+            let wordColor = commentStyled.attribute(.foregroundColor, at: 2, effectiveRange: nil) as? NSColor
+            let kubectlColor = commentStyled.attribute(.foregroundColor, at: 18, effectiveRange: nil) as? NSColor
+            expect(hashColor == wordColor && wordColor != kubectlColor, "full hash comment stays muted without matching prompt")
+            let sudoStyled = CodeHighlight.attributed("sudo -u root systemctl restart nginx", size: 13, shell: true)
+            let sudoColor = sudoStyled.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor
+            let flagColor = sudoStyled.attribute(.foregroundColor, at: 5, effectiveRange: nil) as? NSColor
+            let targetToolColor = sudoStyled.attribute(.foregroundColor, at: 13, effectiveRange: nil) as? NSColor
+            let targetVerbColor = sudoStyled.attribute(.foregroundColor, at: 23, effectiveRange: nil) as? NSColor
+            expect(sudoColor == targetToolColor && flagColor != targetToolColor && targetVerbColor != targetToolColor && targetVerbColor != flagColor, "sudo wrapper flags preserve target command and verb highlighting")
+        } else { failures.append("cargo command missing") }
+        state.cycleScope(by: 1)
+        expect(state.favoritesOnly && !state.commandsOnly, "favorites follows commands")
+        state.selectCommands()
+        state.showCommands = false
+        expect(!state.commandsOnly && state.filteredEntries.count == samples.count, "hide commands returns to history")
+        state.showCommands = true
         let gallery = NativeTestWindow(contentRect: NSRect(x: 0, y: 0, width: 780, height: 280), styleMask: [.titled], backing: .buffered, defer: false)
         gallery.isReleasedWhenClosed = false
         gallery.contentView = NSHostingView(rootView: HStack(spacing: 20) {
@@ -415,7 +445,7 @@ enum NativeUITest {
         gallery.center(); gallery.orderFront(nil)
         try await Task.sleep(for: .milliseconds(200))
         try render(gallery, to: output.appendingPathComponent("recognition-card-gallery.png")); gallery.close()
-        for (index, name) in [(0,"color"),(2,"code"),(3,"json")] {
+        for (index, name) in [(0,"color"),(2,"code"),(3,"json"),(5,"command")] {
             state.previewID = state.entries.first { $0.text == samples[index] }?.id
             try await Task.sleep(for: .milliseconds(250))
             if let window = controller.previewWindow { try render(window, to: output.appendingPathComponent("recognition-\(name).png")) }
@@ -609,6 +639,22 @@ enum NativeUITest {
         let focusBeforeBlankClick = controller.panel.focusRevision
         controller.panel.finishPointerEvent(clickAt(NSPoint(x: 4, y: 4)), focusBeforeDispatch: focusBeforeBlankClick)
         expect(!state.searchExpanded && !state.searchFocused && controller.panel.isVisible, "separate blank click still dismisses search after opening")
+        func findEvent(repeatKey: Bool = false) -> NSEvent {
+            NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0, windowNumber: controller.panel.windowNumber, context: nil, characters: "f", charactersIgnoringModifiers: "f", isARepeat: repeatKey, keyCode: 3)!
+        }
+        let fullCountBeforeFind = state.filteredEntries.count
+        expect(controller.handleKey(findEvent()) && state.searchExpanded && state.searchFocused && (controller.panel.firstResponder as? NSTextView)?.isFieldEditor == true, "command F opens and focuses search")
+        expect(controller.handleKey(findEvent(repeatKey: true)) && state.searchExpanded && state.searchFocused, "held command F does not immediately cancel search")
+        state.query = "测试"
+        if let editor = controller.panel.firstResponder as? NSTextView { editor.string = "测试" }
+        try await Task.sleep(for: .milliseconds(200))
+        expect(controller.handleKey(findEvent()) && !state.searchExpanded && !state.searchFocused && state.query.isEmpty && controller.panel.firstResponder === controller.panel.contentView && controller.panel.isVisible && state.filteredEntries.count == fullCountBeforeFind, "second command F cancels search, clears query and keeps panel open")
+        expect(controller.handleKey(findEvent()) && state.searchExpanded && state.searchFocused && (controller.panel.firstResponder as? NSTextView)?.string.isEmpty == true, "command F can reopen empty search after cancelling")
+        state.query = "测试"
+        try await Task.sleep(for: .milliseconds(200))
+        controller.handlePanelClick(clickAt(NSPoint(x: 4, y: 4)))
+        expect(!state.searchFocused && state.query == "测试", "blank click keeps non-empty search expanded before command F toggle")
+        expect(controller.handleKey(findEvent()) && !state.searchExpanded && !state.searchFocused && state.query.isEmpty && state.filteredEntries.count == fullCountBeforeFind, "command F cancels unfocused active search and clears query")
         state.query = "测试"
         try await Task.sleep(for: .milliseconds(200))
         let searchOrder = state.filteredEntries.map(\.id)
@@ -619,6 +665,36 @@ enum NativeUITest {
             expect(controller.handleKey(arrow) && state.selectedID == expected && controller.panel.firstResponder === controller.panel.contentView && state.query == "测试", "arrow \(code) leaves search and selects a card without clearing query")
         }
         state.selectedID = state.entries.first(where: { $0.kind == .text })?.id
+        if let favoriteTargetID = state.selectedID {
+            func saveEvent(modifiers: NSEvent.ModifierFlags = .command, repeatKey: Bool = false) -> NSEvent {
+                NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: 0, windowNumber: controller.panel.windowNumber, context: nil, characters: "s", charactersIgnoringModifiers: "s", isARepeat: repeatKey, keyCode: 1)!
+            }
+            func waitForSearch() async throws {
+                await state.waitForPendingOperations()
+                for _ in 0..<100 { if !state.isSearching { break }; try await Task.sleep(for: .milliseconds(10)) }
+            }
+            let favoriteHandled = controller.handleKey(saveEvent())
+            try await waitForSearch()
+            let savedEntry = state.entries.first { $0.id == favoriteTargetID }
+            expect(favoriteHandled && savedEntry?.isFavorite == true && savedEntry?.isProtected == true && controller.panel.isVisible && state.message == L("已保存到收藏，不会随时间自动清理。"), "command S saves selected card to protected favorites with feedback")
+            let repeatHandled = controller.handleKey(saveEvent(repeatKey: true))
+            try await waitForSearch()
+            expect(repeatHandled && state.entries.first(where: { $0.id == favoriteTargetID })?.isFavorite == true, "held command S does not immediately undo favorite")
+            controller.focusSearch()
+            let searchUnfavoriteHandled = controller.handleKey(saveEvent())
+            try await waitForSearch()
+            expect(searchUnfavoriteHandled && state.entries.first(where: { $0.id == favoriteTargetID })?.isFavorite == false && controller.panel.firstResponder === controller.panel.contentView && state.query == "测试", "command S from search focus toggles favorite without clearing query")
+            state.setPanelShortcut(KeyboardShortcut(keyCode: 1, modifiers: 4096, keyLabel: "S"), for: .favorite)
+            let controlS = saveEvent(modifiers: .control)
+            let customFavoriteHandled = controller.handleKey(controlS)
+            try await waitForSearch()
+            expect(customFavoriteHandled && state.entries.first(where: { $0.id == favoriteTargetID })?.isFavorite == true, "custom control S favorite shortcut works in panel")
+            state.clearPanelShortcut(.favorite)
+            expect(!controller.handleKey(controlS) && state.entries.first(where: { $0.id == favoriteTargetID })?.isFavorite == true, "cleared favorite shortcut does not trigger")
+            state.setPanelShortcut(.favorite, for: .favorite)
+            _ = controller.handleKey(saveEvent())
+            try await waitForSearch()
+        }
         controller.focusSearch()
         let searchCopyHandled = controller.handleKey(copy)
         for _ in 0..<200 { if !state.isCopying { break }; try await Task.sleep(for: .milliseconds(10)) }

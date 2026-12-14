@@ -18,6 +18,7 @@ struct StorageSettingsView: View {
                 .font(.footnote).foregroundStyle(.secondary)
             Divider()
             setting(L("保留天数"), value: $draft.retentionDays, unit: L("天"))
+            setting(L("命令保留天数"), value: $draft.commandRetentionDays, unit: L("天"))
             setting(L("条目上限"), value: $draft.maximumItems, unit: L("条"))
             setting(L("容量上限"), value: $draft.maximumMegabytes, unit: "MB")
             Text(L("0 天表示不过期。收藏和分类板中的内容不会自动过期或删除，但占用条目和容量额度。"))

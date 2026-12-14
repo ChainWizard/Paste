@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 560" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="sky" x2=".9" y2=".4">
+      <stop stop-color="#0f88ff"/><stop offset=".32" stop-color="#6acfff"/>
+      <stop offset=".68" stop-color="#a393ff"/><stop offset="1" stop-color="#603cec"/>
+    </linearGradient>
+    <linearGradient id="silk" x2=".08" y2="1">
+      <stop stop-color="#ffe9da"/><stop offset=".16" stop-color="#ff92ad"/>
+      <stop offset=".4" stop-color="#db58cc"/><stop offset=".7" stop-color="#8c42fc"/><stop offset="1" stop-color="#3026cc"/>
+    </linearGradient>
+    <linearGradient id="ice" x1="0" y1="0" x2=".18" y2=".82">
+      <stop stop-color="#dbfffc"/><stop offset=".3" stop-color="#53e2ff"/><stop offset=".7" stop-color="#138aff"/><stop offset="1" stop-color="#283ad4"/>
+    </linearGradient>
+    <linearGradient id="wave" x1=".15" y1=".28" x2=".39" y2=".82">
+      <stop stop-color="#afbaff"/><stop offset=".26" stop-color="#6c5cff"/><stop offset=".62" stop-color="#344cee"/><stop offset="1" stop-color="#120892"/>
+    </linearGradient>
+    <radialGradient id="halo"><stop stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+  </defs>
+  <path fill="url(#sky)" d="M0 0h1200v560H0z"/>
+  <ellipse cx="590" cy="160" rx="380" ry="280" fill="url(#halo)" opacity=".76"/>
+  <path fill="url(#silk)" d="M340 560C440 200 730 304 916 0h284v560Z"/>
+  <path fill="url(#silk)" d="M450 560C690 122 886 274 1120 0h80v560Z"/>
+  <path fill="url(#ice)" d="M0 0C212 180 460 18 730 560H0Z"/>
+  <path fill="url(#ice)" d="M0 155C320 146 415 370 826 560H0Z"/>
+  <path fill="url(#wave)" d="M0 275C310 456 560 334 743 221S1060 14 1200 40v520H0Z"/>
+  <path fill="url(#wave)" d="M231 560C733 419 896 33 1200 149v411Z"/>
+  <path fill="url(#silk)" d="M840 560Q950 201 1200 218v342Z"/>
+</svg>

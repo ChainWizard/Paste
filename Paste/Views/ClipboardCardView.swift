@@ -81,8 +81,8 @@ struct ClipboardCardView: View {
             }
             Button(L("预览")) { state.previewID = entry.id }
         }
-        .task(id: entry.fingerprint + (analysis.codeLanguage ?? "")) {
-            if entry.kind == .text { textPreview = CardTextSnapshot(entry: entry, code: analysis.codeLanguage != nil) }
+        .task(id: entry.fingerprint + (analysis.codeLanguage ?? "") + (analysis.command ?? "")) {
+            if entry.kind == .text { textPreview = CardTextSnapshot(entry: entry, code: analysis.codeLanguage != nil, shell: analysis.command != nil) }
             guard entry.kind == .image else { return }
             let url = state.repository.imageURL(for: entry.id, thumbnail: true)
             let data = await Task.detached(priority: .utility) { try? Data(contentsOf: url) }.value
@@ -125,7 +125,7 @@ struct ClipboardCardView: View {
                 }.padding(.bottom, 24)
             }
         case .text:
-            CardTextPreview(snapshot: textPreview ?? CardTextSnapshot(entry: entry, code: analysis.codeLanguage != nil))
+            CardTextPreview(snapshot: textPreview ?? CardTextSnapshot(entry: entry, code: analysis.codeLanguage != nil, shell: analysis.command != nil))
         case .link:
             if state.canFetchLinkPreviews { LinkPreviewCard(text: entry.text) }
             else {
@@ -168,10 +168,10 @@ struct ClipboardCardView: View {
     let text: NSAttributedString
     let background: NSColor
     let secondaryColor: NSColor
-    init(entry: ClipboardEntry, code: Bool = false) {
+    init(entry: ClipboardEntry, code: Bool = false, shell: Bool = false) {
         var attributes: NSDictionary?
         let rich = (code ? nil : entry.richTextData).flatMap { try? NSAttributedString(data: $0, options: [.documentType: NSAttributedString.DocumentType.rtf], documentAttributes: &attributes) }
-        let value = code ? CodeHighlight.attributed(String(entry.text.prefix(800)), size: 12) : (rich ?? NSAttributedString(string: entry.text, attributes: [.font: NSFont.systemFont(ofSize: 12), .foregroundColor: NSColor.labelColor]))
+        let value = code ? CodeHighlight.attributed(String(entry.text.prefix(800)), size: 12, shell: shell) : (rich ?? NSAttributedString(string: entry.text, attributes: [.font: NSFont.systemFont(ofSize: 12), .foregroundColor: NSColor.labelColor]))
         let preview = NSMutableAttributedString(attributedString: value.attributedSubstring(from: NSRange(location: 0, length: min(800, value.length))))
         preview.enumerateAttribute(.font, in: NSRange(location: 0, length: preview.length)) { font, range, _ in
             if let font = font as? NSFont { preview.addAttribute(.font, value: NSFontManager.shared.convert(font, toSize: 12), range: range) }
