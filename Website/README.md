@@ -1,6 +1,6 @@
 # Paste website
 
-GitHub Pages serves [the website](https://chainwizard.github.io/Paste/) from
+GitHub Pages serves [the website](https://seer-developer.github.io/Paste/) from
 the Pages workflow. Changes to Website on main deploy automatically. Only the
 HTML, CSS, JavaScript, favicon and two illustrations are published.
 
@@ -31,7 +31,7 @@ and cannot publish a notarized binary from your Mac.
    Upload `Paste-macOS.zip` and `SHA256SUMS`, include signing and notarization
    status in the notes, and mark the release as latest. Do not run the ad hoc
    workflow for the same tag.
-4. Download the [live ZIP](https://github.com/ChainWizard/Paste/releases/latest/download/Paste-macOS.zip)
+4. Download the [live ZIP](https://github.com/seer-developer/Paste/releases/latest/download/Paste-macOS.zip)
    into an empty folder and compare its SHA-256 with the original. Check
    the Pages deployment and website download button after publishing.
 

@@ -126,7 +126,7 @@ function renderVersion() {
 }
 
 async function loadRelease() {
-  const response = await fetch('https://api.github.com/repos/ChainWizard/Paste/releases/latest');
+  const response = await fetch('https://api.github.com/repos/seer-developer/Paste/releases/latest');
   if (!response.ok) return;
   const latest = await response.json();
   const asset = latest.assets.find(item => item.name === 'Paste-macOS.zip');
