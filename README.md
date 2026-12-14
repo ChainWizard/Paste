@@ -35,7 +35,7 @@ Paste lives in the menu bar. Its history opens as a row of cards at the top or b
 
 ## Get started
 
-Paste runs on **macOS 14 or later**. [Download the latest release](https://github.com/ChainWizard/Paste/releases/latest/download/Paste-macOS.zip) for Apple Silicon and Intel. Unzip it and move Paste.app to Applications. The current build uses an ad hoc signature and has not been notarized by Apple. macOS may block it.
+Paste runs on **macOS 14 or later**. [Download the latest release](https://github.com/ChainWizard/Paste/releases/latest/download/Paste-macOS.zip) for Apple Silicon and Intel. Unzip it and move Paste.app to Applications. Check the [release notes](https://github.com/ChainWizard/Paste/releases/latest) for signing and Apple notarization details. macOS may block versions through 0.1.1, which were not notarized.
 
 To build it from source, use **Xcode 26**. The app uses SwiftUI and AppKit with no third-party dependencies.
 
