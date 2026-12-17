@@ -10,8 +10,8 @@
 </p>
 
 <p align="center">
-  <a href="https://seer-developer.github.io/Paste/">Website</a> ·
-  <a href="https://github.com/seer-developer/Paste/releases/latest/download/Paste-macOS.zip">Download for macOS</a> ·
+  <a href="https://patrickstar-developer.github.io/Paste/">Website</a> ·
+  <a href="https://github.com/patrickstar-developer/Paste/releases/latest/download/Paste-macOS.zip">Download for macOS</a> ·
   <a href="#get-started">Get started</a> ·
   <a href="#keyboard-shortcuts">Keyboard shortcuts</a> ·
   <a href="#privacy-and-storage">Privacy</a> ·
@@ -35,12 +35,12 @@ Paste lives in the menu bar. Its history opens as a row of cards at the top or b
 
 ## Get started
 
-Paste runs on **macOS 14 or later**. [Download the latest release](https://github.com/seer-developer/Paste/releases/latest/download/Paste-macOS.zip) for Apple Silicon and Intel. Unzip it and move Paste.app to Applications. Check the [release notes](https://github.com/seer-developer/Paste/releases/latest) for signing and Apple notarization details. macOS may block versions through 0.1.1, which were not notarized.
+Paste runs on **macOS 14 or later**. [Download the latest release](https://github.com/patrickstar-developer/Paste/releases/latest/download/Paste-macOS.zip) for Apple Silicon and Intel. Unzip it and move Paste.app to Applications. Check the [release notes](https://github.com/patrickstar-developer/Paste/releases/latest) for signing and Apple notarization details. macOS may block versions through 0.1.1, which were not notarized.
 
 To build it from source, use **Xcode 26**. The app uses SwiftUI and AppKit with no third-party dependencies.
 
 ```sh
-git clone https://github.com/seer-developer/Paste.git
+git clone https://github.com/patrickstar-developer/Paste.git
 cd Paste
 open Paste.xcodeproj
 ```

@@ -34,7 +34,7 @@ echo "Ready: $dest/$name"
 mkdir -p "$root/build"
 (
     cd "$root/Website"
-    sed -e 's|https://github.com/seer-developer/Paste/releases/latest/download/Paste-macOS.zip|downloads/Paste-macOS.zip|g' \
+    sed -e 's|https://github.com/patrickstar-developer/Paste/releases/latest/download/Paste-macOS.zip|downloads/Paste-macOS.zip|g' \
         -e 's|<script defer src="app.js">|<script defer src="downloads/release.js"></script><script defer src="app.js">|' \
         index.html > "$scratch/index.html"
     zip -q -X -j "$scratch/Paste-Website.zip" "$scratch/index.html"
